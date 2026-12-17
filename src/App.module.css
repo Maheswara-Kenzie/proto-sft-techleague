@@ -11,3 +11,4 @@
 
 @media(min-width:901px) and (max-width:1920px){#root{zoom:.8;width:125%;min-height:125vh}}
 .sidebar nav a:not(.active),.sidebar nav a:not(.active):link,.sidebar nav a:not(.active):visited,.sidebar nav a:not(.active):hover{border:0!important;border-bottom:0!important;box-shadow:none!important;text-decoration:none!important;background:transparent!important;background-image:none!important}.sidebar nav a:not(.active):not(:focus-visible){outline:none!important}.sidebar nav a.active{border:2px solid var(--ink)!important;box-shadow:0 4px 0 var(--ink)!important;background:var(--lime)!important}
+@media(max-width:560px){.mobileHead{gap:8px}.mobileHead>button:first-child{width:44px;height:44px;display:grid;place-items:center;flex:none}.mobileHead .logo{min-width:0;gap:7px}.mobileHead .logo>span:last-child{font-size:12px}.mobileHead .logoIcon{width:34px;height:34px}.mobileHead .theme{width:44px;height:44px;flex:none}}

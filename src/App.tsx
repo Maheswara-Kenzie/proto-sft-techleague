@@ -1,21 +1,367 @@
-import {useEffect,useRef,useState} from "react";import{BrowserRouter,Routes,Route,Navigate,Link,NavLink,useNavigate,useLocation}from"react-router-dom";import{Store,Mail,Lock,Eye,EyeOff,User,LayoutGrid,ChevronDown,ArrowRight,ArrowLeft,Moon,Sun,House,Tag,FileText,ClipboardCheck,Package,ShoppingBag,Sparkles,LogOut,TriangleAlert,RefreshCw,Clock,Wallet,ChartNoAxesColumn,CircleAlert,X,Menu}from"lucide-react";import{APP_NAME,APP_SUFFIX,authCopy}from"./data/copy";import{categories}from"./data/categories";import{stats,todos,type TodoItem}from"./data/dashboard";import{signIn,register,signOut}from"./lib/auth";import s from"./App.module.css";
-function Theme({className=""}:{className?:string}){const[dark,setDark]=useState(document.documentElement.dataset.theme==="dark");return <button className={`${s.theme} ${className}`} aria-label={dark?"Gunakan tema terang":"Gunakan tema gelap"} onClick={()=>{const v=dark?"light":"dark";document.documentElement.dataset.theme=v;localStorage.setItem("theme",v);setDark(!dark)}}>{dark?<Sun size={20}/>:<Moon size={20}/>}</button>}
-function Logo(){return <div className={s.logo}><span className={s.logoIcon}><Store size={22}/></span><span>{APP_NAME} <b>{APP_SUFFIX}</b></span></div>}
-function Brand(){return <aside className={s.brand}><h2>{authCopy.pitch}<br/> tanpa <i className="serif">{authCopy.accent}</i></h2><p>{authCopy.description}</p><div className={s.features}>{authCopy.features.map(([a,b],i)=><div className={s.feature} key={a}><span>{[<ClipboardCheck/>,<Package/>,<Sparkles/>][i]}</span><div><strong>{a}</strong><small>{b}</small></div></div>)}</div></aside>}
-function Auth({mode}:{mode:"login"|"register"}){const nav=useNavigate(),loc=useLocation(),[show,setShow]=useState(false),error=mode==="login"&&new URLSearchParams(loc.search).get("demo-error")==="1";async function submit(e:React.FormEvent){e.preventDefault();mode==="login"?await signIn():await register();nav("/dashboard")}return <div className={s.auth}><Brand/><section className={s.authCard}><header className={s.authHead}><Logo/><Theme/></header><div className={mode==="login"?s.loginForm:s.registerForm}>{mode==="register"&&<Link to="/login" className={s.back}><ArrowLeft size={16}/>Kembali ke halaman masuk</Link>}<h1>{mode==="login"?authCopy.login:authCopy.register} <i className="serif">{mode==="login"?authCopy.loginAccent:authCopy.registerAccent}</i></h1>{error&&<div className={s.error}><CircleAlert size={20}/>{authCopy.error}</div>}<form onSubmit={submit}>{(mode==="register"?[{label:"Nama lengkap pemilik",ph:"Prabowo Subiantuy",icon:<User/>},{label:"Nama toko",ph:"koperasi desa merah putih biru",icon:<Store/>},{label:"Kategori toko",select:true,icon:<LayoutGrid/>},{label:"Email",ph:"prabowo@sawit.com",icon:<Mail/>},{label:"Password",ph:"Minimal 8 karakter",password:true,icon:<Lock/>}]:[{label:"Email atau Username",ph:"siapanamanya@apanamatokonya.com",icon:<Mail/>},{label:"Kata Sandi",ph:"..........",password:true,icon:<Lock/>}]).map((f:any)=><label className={s.field} key={f.label}><b>{f.label}</b><span className={`${s.input} ${error? s.invalid:""}`}>{f.icon}{f.select?<><select defaultValue=""><option value="" disabled>Pilih kategori</option>{categories.map(x=><option key={x}>{x}</option>)}</select><ChevronDown/></>:<><input required={false} type={f.password?(show?"text":"password"):"text"} placeholder={f.ph}/>{f.password&&<button type="button" aria-label={show?"Sembunyikan password":"Tampilkan password"} aria-pressed={show} onClick={()=>setShow(!show)}>{show?<EyeOff/>:<Eye/>}</button>}</>}</span></label>)}{mode==="login"&&<div className={s.options}><label><input type="checkbox"/> Ingat saya</label><Link to="/lupa-password">Lupa password?</Link></div>}<button className={s.submit}>{mode==="login"?"Masuk":"Buat Akun Toko"}<i><ArrowRight/></i></button></form><div className={s.switch}>{mode==="login"?<>Belum punya akun? <Link to="/register">Buat Akun Toko</Link></>:<>Sudah punya akun? <Link to="/login">Masuk</Link></>}</div></div><footer>{String.fromCharCode(169)} 2026 Software Kita Apa.namanya</footer></section></div>}
-const links=[["Dashboard","/dashboard",House],["Produk","/produk",Tag],["SOP QC","/sop-qc",FileText],["Inspeksi QC","/inspeksi-qc",ClipboardCheck],["Inventori","/inventori",Package],["Pesanan","/pesanan",ShoppingBag],["Asisten AI","/asisten-ai",Sparkles]] as const;
-function AppShell({children}:{children:React.ReactNode}){const nav=useNavigate(),[drawer,setDrawer]=useState(false);async function out(){await signOut();nav("/login")}return <div className={s.shell}><button className={s.scrim} hidden={!drawer} onClick={()=>setDrawer(false)} aria-label="Tutup menu"/><aside className={`${s.sidebar} ${drawer?s.open:""}`}><Logo/><small className={s.menuLabel}>MENU</small><nav>{links.map(([name,path,Icon])=><NavLink end={path==="/dashboard"} to={path} key={path} onClick={()=>setDrawer(false)} className={({isActive})=>isActive?s.active:s.navLink}><Icon size={21}/>{name}</NavLink>)}</nav><div className={s.user}><b>M</b><span><strong>Mey</strong><small>Pemilik toko</small></span><button aria-label="Keluar" onClick={out}><LogOut/></button></div></aside><main className={s.main}><div className={s.mobileHead}><button aria-label="Buka menu" onClick={()=>setDrawer(true)}><Menu/></button><Logo/><Theme/></div>{children}<Theme className={s.desktopTheme}/></main></div>}
-function Dashboard(){const[detail,setDetail]=useState<TodoItem|null>(null),[ai,setAi]=useState(false),last=useRef<HTMLButtonElement|null>(null),panelClose=useRef<HTMLButtonElement|null>(null),today=new Intl.DateTimeFormat("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(new Date()).toLocaleUpperCase("id-ID");useEffect(()=>{if(!detail&&!ai)last.current?.focus()},[detail,ai]);useEffect(()=>{if(ai)panelClose.current?.focus()},[ai]);useEffect(()=>{if(!ai)return;function key(e:KeyboardEvent){if(e.key==="Escape")setAi(false)}window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key)},[ai]);return <AppShell><header className={s.dashHead}><div><small>RINGKASAN HARI INI {String.fromCharCode(183)} <mark>{today}</mark></small><h1>Halo, Mey! Begini kondisi <i className="serif">tokomu.</i></h1></div></header><div className={s.stats}>{stats.map((x,i)=><article className={`${s.stat} ${s[x.kind]}`} key={x.label}><small>{x.label}</small><strong>{typeof x.value==="number"?x.currency?"Rp "+new Intl.NumberFormat("id-ID").format(x.value):new Intl.NumberFormat("id-ID").format(x.value):x.value}</strong><span>{x.note}</span>{[<Tag/>,<Package/>,<ShoppingBag/>,<Wallet/>][i]}</article>)}</div><div className={s.contentGrid}><section className={s.todoCard}><header><h2>Perlu tindakan <b>{todos.length}</b></h2><Link to="/inspeksi-qc">Lihat semua</Link></header><p>Selesaikan ini dulu supaya pesanan tidak tertahan.</p>{todos.map((x,i)=><article className={s.todo} key={x.code}><i className={`${s.todoIcon} ${s[x.kind==="error"?"errorKind":x.kind]}`}>{x.kind==="error"?<TriangleAlert/>:x.kind==="soft"?<RefreshCw/>:i===2?<Clock/>:<ShoppingBag/>}</i><div><strong>{x.title}</strong><small>{x.detail}</small></div><label className={`${s.badge} ${s[x.kind==="error"?"errorKind":x.kind]}`}>{x.status}</label><button aria-label={`Detail ${x.title}`} onClick={e=>{last.current=e.currentTarget;setDetail(x)}}><ArrowRight/></button></article>)}</section><div className={s.placeholders}><Placeholder title="Pesanan terbaru" icon={<ShoppingBag/>}/><Placeholder title="Pemasukan & biaya" icon={<ChartNoAxesColumn/>} chart/></div></div><button className={s.aiButton} onClick={e=>{last.current=e.currentTarget;setAi(true)}}>Tanya asisten AI <i><Sparkles/></i></button>{detail&&<Modal item={detail} close={()=>setDetail(null)}/ >}{ai&&<div className={s.panel}><header><b>Asisten AI</b><button ref={panelClose} aria-label="Tutup" onClick={()=>setAi(false)}><X/></button></header><p>Asisten cerdas siap membantu mengelola tokomu.</p><div><input disabled placeholder="Segera hadir"/><button disabled>Kirim</button></div></div>}</AppShell>}
-function Placeholder({title,icon,chart}:{title:string;icon:React.ReactNode;chart?:boolean}){return <section className={s.placeholder}><header>{icon}<b>{title}</b><span>SEGERA HADIR</span></header>{chart?<div className={s.bars}>{[85,132,104,172,118,152,96].map((h,i)=><i key={i} style={{height:h}}/>)}</div>:<div className={s.skeleton}>{[90,73,82,62].map((w,i)=><i key={i} style={{width:w+"%"}}/>)}</div>}</section>}
-function Modal({item,close}:{item:TodoItem;close:()=>void}){const ref=useRef<HTMLDivElement>(null);useEffect(()=>{ref.current?.focus();function key(e:KeyboardEvent){if(e.key==="Escape")close()}window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key)},[]);return <div className={s.modal} onMouseDown={e=>{if(e.target===e.currentTarget)close()}}><section ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="detail-title"><button className={s.close} onClick={close} aria-label="Tutup"><X/></button><h2 id="detail-title">{item.title}</h2><p>{item.code}</p><b>{item.status}</b><p>{item.detail}</p><button className={s.submit} onClick={close}>Tutup</button></section></div>}
-function Forgot(){return <div className={s.auth}><Brand/><section className={s.authCard}><header className={s.authHead}><Logo/><Theme/></header><div className={s.coming}><span>SEGERA HADIR</span><h1>Segera hadir</h1><Link to="/login">Kembali ke halaman masuk</Link></div></section></div>}
-function ComingSoon(){return <AppShell><div className={s.coming}><span>SEGERA HADIR</span><h1>Halaman segera hadir</h1><Link to="/dashboard">Kembali ke Dashboard</Link></div></AppShell>}
-function NotFound(){return <main className={s.coming}><h1>Halaman tidak ditemukan</h1><Link to="/dashboard">Ke Dashboard</Link></main>}
-export default function App(){return <BrowserRouter><Routes><Route path="/" element={<Navigate to="/login" replace/>}/><Route path="/login" element={<Auth mode="login"/>}/><Route path="/register" element={<Auth mode="register"/>}/><Route path="/lupa-password" element={<Forgot/>}/><Route path="/dashboard" element={<Dashboard/>}/>{["produk","sop-qc","inspeksi-qc","inventori","pesanan","asisten-ai"].map(x=><Route key={x} path={`/${x}`} element={<ComingSoon/>}/>)}<Route path="*" element={<NotFound/>}/></Routes></BrowserRouter>}
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ErrorInfo, type FormEvent, type ReactNode } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChartNoAxesColumn,
+  ChevronDown,
+  ClipboardCheck,
+  Eye,
+  EyeOff,
+  LayoutGrid,
+  Lock,
+  LogOut,
+  Mail,
+  Menu,
+  Moon,
+  Package,
+  ShoppingBag,
+  Sparkles,
+  Store,
+  Sun,
+  User,
+} from "lucide-react";
+import {
+  BrowserRouter,
+  Link,
+  Navigate,
+  NavLink,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
+import { APP_NAME, APP_SUFFIX, authCopy } from "./data/copy";
+import { categories } from "./data/categories";
+import { register, signIn, signOut } from "./lib/auth";
+import s from "./App.module.css";
 
+const DashboardPage = lazy(() => import("./pages/BusinessPages").then((pages) => ({ default: pages.DashboardPage })));
+const BusinessPerformancePage = lazy(() => import("./pages/BusinessPages").then((pages) => ({ default: pages.BusinessPerformancePage })));
+const DecisionSimulatorPage = lazy(() => import("./pages/BusinessPages").then((pages) => ({ default: pages.DecisionSimulatorPage })));
+const InventoryPage = lazy(() => import("./pages/BusinessPages").then((pages) => ({ default: pages.InventoryPage })));
 
+function Theme({ className = "" }: { className?: string }) {
+  const [dark, setDark] = useState(document.documentElement.dataset.theme === "dark");
 
+  function toggleTheme() {
+    const nextTheme = dark ? "light" : "dark";
+    document.documentElement.dataset.theme = nextTheme;
+    localStorage.setItem("theme", nextTheme);
+    setDark(!dark);
+  }
 
+  return (
+    <button
+      type="button"
+      className={`${s.theme} ${className}`}
+      aria-label={dark ? "Gunakan tema terang" : "Gunakan tema gelap"}
+      onClick={toggleTheme}
+    >
+      {dark ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
+    </button>
+  );
+}
 
+function Logo() {
+  return (
+    <div className={s.logo}>
+      <span className={s.logoIcon}><Store size={22} aria-hidden="true" /></span>
+      <span>{APP_NAME} <b>{APP_SUFFIX}</b></span>
+    </div>
+  );
+}
 
+function Brand() {
+  const featureIcons = [<ClipboardCheck key="qc" />, <Package key="stok" />, <Sparkles key="asisten" />];
+  return (
+    <aside className={s.brand}>
+      <h2>{authCopy.pitch}<br />tanpa <i className="serif">{authCopy.accent}</i></h2>
+      <p>{authCopy.description}</p>
+      <div className={s.features}>
+        {authCopy.features.map(([title, description], index) => (
+          <div className={s.feature} key={title}>
+            <span>{featureIcons[index]}</span>
+            <div><strong>{title}</strong><small>{description}</small></div>
+          </div>
+        ))}
+      </div>
+    </aside>
+  );
+}
 
+type AuthField = {
+  label: string;
+  placeholder: string;
+  icon: ReactNode;
+  type?: "email" | "text" | "password";
+  select?: boolean;
+};
+
+function Auth({ mode }: { mode: "login" | "register" }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [showPassword, setShowPassword] = useState(false);
+  const error = mode === "login" && new URLSearchParams(location.search).get("demo-error") === "1";
+  const fields: AuthField[] = mode === "register"
+    ? [
+        { label: "Nama lengkap pemilik", placeholder: "Nama pemilik toko", icon: <User /> },
+        { label: "Nama toko", placeholder: "Nama toko", icon: <Store /> },
+        { label: "Kategori toko", placeholder: "Pilih kategori", icon: <LayoutGrid />, select: true },
+        { label: "Alamat email", placeholder: "nama@contoh.id", icon: <Mail />, type: "email" },
+        { label: "Kata sandi", placeholder: "Minimal 8 karakter", icon: <Lock />, type: "password" },
+      ]
+    : [
+        { label: "Alamat email atau nama pengguna", placeholder: "nama@contoh.id", icon: <Mail /> },
+        { label: "Kata sandi", placeholder: "Masukkan kata sandi", icon: <Lock />, type: "password" },
+      ];
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (mode === "login") await signIn();
+    else await register();
+    navigate("/dashboard");
+  }
+
+  return (
+    <div className={s.auth}>
+      <Brand />
+      <section className={s.authCard}>
+        <header className={s.authHead}><Logo /><Theme /></header>
+        <div className={mode === "login" ? s.loginForm : s.registerForm}>
+          {mode === "register" && <Link to="/login" className={s.back}><ArrowLeft size={16} aria-hidden="true" />Kembali ke halaman masuk</Link>}
+          <h1>{mode === "login" ? authCopy.login : authCopy.register}{" "}
+            <i className="serif">{mode === "login" ? authCopy.loginAccent : authCopy.registerAccent}</i>
+          </h1>
+          {error && <div className={s.error} role="alert">{authCopy.error}</div>}
+          <form onSubmit={submit}>
+            {fields.map((field) => (
+              <label className={s.field} key={field.label}>
+                <b>{field.label}</b>
+                <span className={`${s.input} ${error ? s.invalid : ""}`}>
+                  {field.icon}
+                  {field.select ? (
+                    <>
+                      <select defaultValue="" aria-label={field.label}>
+                        <option value="" disabled>{field.placeholder}</option>
+                        {categories.map((category) => <option key={category}>{category}</option>)}
+                      </select>
+                      <ChevronDown aria-hidden="true" />
+                    </>
+                  ) : (
+                    <>
+                      <input
+                        required={false}
+                        type={field.type === "password" ? (showPassword ? "text" : "password") : field.type ?? "text"}
+                        placeholder={field.placeholder}
+                      />
+                      {field.type === "password" && (
+                        <button
+                          type="button"
+                          aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
+                          aria-pressed={showPassword}
+                          onClick={() => setShowPassword(!showPassword)}
+                        >
+                          {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                        </button>
+                      )}
+                    </>
+                  )}
+                </span>
+              </label>
+            ))}
+            {mode === "login" && (
+              <div className={s.options}>
+                <label><input type="checkbox" /> Ingat saya</label>
+                <Link to="/lupa-password">Lupa kata sandi?</Link>
+              </div>
+            )}
+            <button type="submit" className={s.submit}>
+              {mode === "login" ? "Masuk" : "Buat akun toko"}
+              <i><ArrowRight aria-hidden="true" /></i>
+            </button>
+          </form>
+          <div className={s.switch}>
+            {mode === "login" ? <>Belum punya akun? <Link to="/register">Buat akun toko</Link></> : <>Sudah punya akun? <Link to="/login">Masuk</Link></>}
+          </div>
+        </div>
+        <footer>{String.fromCharCode(169)} 2026 Software Kita Apa.namanya</footer>
+      </section>
+    </div>
+  );
+}
+
+const navigation = [
+  ["Dashboard", "/dashboard", Store],
+  ["Performa Bisnis", "/performa-bisnis", ChartNoAxesColumn],
+  ["AI Agent Support", "/ai-agent-support", Sparkles],
+  ["Inspeksi QC", "/inspeksi-qc", ClipboardCheck],
+  ["Demand & Inventory", "/demand-inventory", Package],
+  ["Pesanan", "/pesanan", ShoppingBag],
+] as const;
+
+function AppShell({ children }: { children: ReactNode }) {
+  const navigate = useNavigate();
+  const [drawer, setDrawer] = useState(false);
+  const [mobile, setMobile] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 900px)");
+    const update = () => setMobile(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    sidebar.current?.toggleAttribute("inert", mobile && !drawer);
+  }, [drawer, mobile]);
+
+  useEffect(() => {
+    if (!drawer || !mobile) return;
+    sidebar.current?.querySelector<HTMLElement>("a")?.focus();
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setDrawer(false);
+        menuButton.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [drawer, mobile]);
+
+  async function logOut() {
+    await signOut();
+    navigate("/login");
+  }
+
+  return (
+    <div className={s.shell}>
+      <button className={s.scrim} hidden={!drawer} onClick={() => setDrawer(false)} aria-label="Tutup menu navigasi" />
+      <aside
+        ref={sidebar}
+        id="main-navigation"
+        className={`${s.sidebar} ${drawer ? s.open : ""}`}
+        aria-hidden={mobile && !drawer}
+      >
+        <Logo />
+        <small className={s.menuLabel}>NAVIGASI</small>
+        <nav aria-label="Navigasi utama">
+          {navigation.map(([label, path, Icon]) => (
+            <NavLink
+              end={path === "/dashboard"}
+              to={path}
+              key={path}
+              onClick={() => setDrawer(false)}
+              className={({ isActive }) => isActive ? s.active : s.navLink}
+            >
+              <Icon size={21} aria-hidden="true" />{label}
+            </NavLink>
+          ))}
+        </nav>
+        <div className={s.user}>
+          <b aria-hidden="true">T</b>
+          <span><strong>Pemilik toko</strong><small>Akun toko</small></span>
+          <button type="button" aria-label="Keluar" onClick={logOut}><LogOut aria-hidden="true" /></button>
+        </div>
+      </aside>
+      <main className={s.main}>
+        <div className={s.mobileHead}>
+          <button
+            ref={menuButton}
+            type="button"
+            aria-label="Buka menu"
+            aria-controls="main-navigation"
+            aria-expanded={drawer}
+            onClick={() => setDrawer(true)}
+          >
+            <Menu aria-hidden="true" />
+          </button>
+          <Logo />
+          <Theme />
+        </div>
+        {children}
+        <Theme className={s.desktopTheme} />
+      </main>
+    </div>
+  );
+}
+
+function Forgot() {
+  return (
+    <div className={s.auth}>
+      <Brand />
+      <section className={s.authCard}>
+        <header className={s.authHead}><Logo /><Theme /></header>
+        <div className={s.coming}>
+          <span>SEGERA HADIR</span>
+          <h1>Halaman lupa kata sandi</h1>
+          <Link to="/login">Kembali ke halaman masuk</Link>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function ComingSoon() {
+  return <AppShell><div className={s.coming}><span>SEGERA HADIR</span><h1>Halaman segera hadir</h1><Link to="/dashboard">Kembali ke Dashboard</Link></div></AppShell>;
+}
+
+function PageSuspense({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<p className={s.coming} role="status">Memuat halaman...</p>}>{children}</Suspense>;
+}
+
+class PageBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, _info: ErrorInfo) {
+    console.error("Halaman bisnis gagal dimuat.", error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className={s.coming} role="alert">
+          <h1>Halaman gagal dimuat</h1>
+          <p>Periksa koneksi lalu muat ulang halaman.</p>
+          <button type="button" className={s.submit} onClick={() => window.location.reload()}>Muat ulang</button>
+          <p><Link to="/dashboard">Kembali ke Dashboard</Link></p>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function NotFound() {
+  return <main className={s.coming}><h1>Halaman tidak ditemukan</h1><Link to="/dashboard">Ke Dashboard</Link></main>;
+}
+
+export default function App() {
+  return (
+    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <Routes>
+        <Route path="/" element={<Navigate to="/login" replace />} />
+        <Route path="/login" element={<Auth mode="login" />} />
+        <Route path="/register" element={<Auth mode="register" />} />
+        <Route path="/lupa-password" element={<Forgot />} />
+        <Route path="/dashboard" element={<AppShell><PageBoundary><PageSuspense><DashboardPage /></PageSuspense></PageBoundary></AppShell>} />
+        <Route path="/performa-bisnis" element={<AppShell><PageBoundary><PageSuspense><BusinessPerformancePage /></PageSuspense></PageBoundary></AppShell>} />
+        <Route path="/ai-agent-support" element={<AppShell><PageBoundary><PageSuspense><DecisionSimulatorPage /></PageSuspense></PageBoundary></AppShell>} />
+        <Route path="/inspeksi-qc" element={<ComingSoon />} />
+        <Route path="/demand-inventory" element={<AppShell><PageBoundary><PageSuspense><InventoryPage /></PageSuspense></PageBoundary></AppShell>} />
+        <Route path="/pesanan" element={<ComingSoon />} />
+        <Route path="/inventori" element={<Navigate to="/demand-inventory" replace />} />
+        <Route path="/asisten-ai" element={<Navigate to="/ai-agent-support" replace />} />
+        <Route path="/produk" element={<ComingSoon />} />
+        <Route path="/sop-qc" element={<ComingSoon />} />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}
