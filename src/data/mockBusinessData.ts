@@ -87,5 +87,3 @@ export const profitMix = [
   { name: "Pengeluaran tetap", value: dashboardTotals.fixedExpense, color: "var(--chart-fixed)" },
   { name: "Pengeluaran tidak tetap", value: dashboardTotals.variableExpense, color: "var(--chart-variable)" },
 ];
-
-export const sampleDataNotice = "Data contoh untuk simulasi. Ganti dengan data toko sebelum mengambil keputusan.";

@@ -19,6 +19,7 @@ import {
   Store,
   Sun,
   User,
+  X,
 } from "lucide-react";
 import {
   BrowserRouter,
@@ -67,6 +68,67 @@ function Logo() {
     <div className={s.logo}>
       <span className={s.logoIcon}><Store size={22} aria-hidden="true" /></span>
       <span>{APP_NAME} <b>{APP_SUFFIX}</b></span>
+    </div>
+  );
+}
+
+function SkeletonBlock({ className = "" }: { className?: string }) {
+  return <span className={`${s.skeletonBlock} ${className}`} aria-hidden="true" />;
+}
+
+function SkeletonCard({ className = "", children }: { className?: string; children?: ReactNode }) {
+  return <section className={`${s.skeletonCard} ${className}`} aria-hidden="true">{children}</section>;
+}
+
+function SkeletonRows({ count = 4 }: { count?: number }) {
+  return (
+    <div className={s.skeletonRows} aria-hidden="true">
+      {Array.from({ length: count }, (_, index) => <SkeletonBlock key={index} />)}
+    </div>
+  );
+}
+
+function PageSkeleton({ path }: { path: string }) {
+  const page = path.split("/")[1];
+
+  return (
+    <div className={s.pageSkeleton} role="status" aria-label="Memuat halaman">
+      <span className={s.srOnly}>Memuat halaman...</span>
+      <div className={s.skeletonHeading}>
+        <SkeletonBlock className={s.skeletonTitle} />
+        <SkeletonBlock className={s.skeletonDescription} />
+      </div>
+      {page === "dashboard" ? (
+        <>
+          <div className={s.skeletonMetrics}>
+            {Array.from({ length: 4 }, (_, index) => <SkeletonCard key={index} className={s.skeletonMetric}><SkeletonRows count={2} /></SkeletonCard>)}
+          </div>
+          <div className={s.skeletonDashboard}>
+            <SkeletonCard className={s.skeletonChart}><SkeletonRows count={5} /></SkeletonCard>
+            <div className={s.skeletonStack}>
+              <SkeletonCard><SkeletonRows count={3} /></SkeletonCard>
+              <SkeletonCard><SkeletonRows count={3} /></SkeletonCard>
+            </div>
+          </div>
+        </>
+      ) : page === "performa-bisnis" ? (
+        <SkeletonCard className={s.skeletonLarge}><SkeletonRows count={6} /></SkeletonCard>
+      ) : page === "ai-agent-support" ? (
+        <>
+          <div className={s.skeletonTabs}>{Array.from({ length: 4 }, (_, index) => <SkeletonBlock key={index} />)}</div>
+          <div className={s.skeletonTwoColumns}>
+            <SkeletonCard className={s.skeletonLarge}><SkeletonRows count={5} /></SkeletonCard>
+            <SkeletonCard className={s.skeletonLarge}><SkeletonRows count={4} /></SkeletonCard>
+          </div>
+        </>
+      ) : page === "demand-inventory" ? (
+        <>
+          <div className={s.skeletonTabs}>{Array.from({ length: 3 }, (_, index) => <SkeletonBlock key={index} />)}</div>
+          <SkeletonCard className={s.skeletonLarge}><SkeletonRows count={5} /></SkeletonCard>
+        </>
+      ) : (
+        <SkeletonCard className={s.skeletonLarge}><SkeletonRows count={4} /></SkeletonCard>
+      )}
     </div>
   );
 }
@@ -201,10 +263,19 @@ const navigation = [
 
 function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [drawer, setDrawer] = useState(false);
   const [mobile, setMobile] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [pagePending, setPagePending] = useState(true);
   const menuButton = useRef<HTMLButtonElement>(null);
   const sidebar = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    setPagePending(true);
+    const timer = window.setTimeout(() => setPagePending(false), 350);
+    return () => window.clearTimeout(timer);
+  }, [location.pathname]);
 
   useEffect(() => {
     const media = window.matchMedia("(max-width: 900px)");
@@ -237,7 +308,7 @@ function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className={s.shell}>
+    <div className={`${s.shell} ${collapsed ? s.collapsed : ""}`}>
       <button className={s.scrim} hidden={!drawer} onClick={() => setDrawer(false)} aria-label="Tutup menu navigasi" />
       <aside
         ref={sidebar}
@@ -245,7 +316,20 @@ function AppShell({ children }: { children: ReactNode }) {
         className={`${s.sidebar} ${drawer ? s.open : ""}`}
         aria-hidden={mobile && !drawer}
       >
-        <Logo />
+        <div className={s.sidebarHeader}>
+          <div className={s.sidebarLogo}><Logo /></div>
+          <button
+            type="button"
+            className={s.sidebarToggle}
+            aria-label={mobile ? "Tutup menu navigasi" : collapsed ? "Perluas menu navigasi" : "Ciutkan menu navigasi"}
+            aria-controls="main-navigation"
+            aria-expanded={mobile ? drawer : !collapsed}
+            title={mobile ? "Tutup menu navigasi" : collapsed ? "Perluas menu navigasi" : "Ciutkan menu navigasi"}
+            onClick={() => mobile ? setDrawer(false) : setCollapsed(!collapsed)}
+          >
+            {mobile ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
+          </button>
+        </div>
         <small className={s.menuLabel}>NAVIGASI</small>
         <nav aria-label="Navigasi utama">
           {navigation.map(([label, path, Icon]) => (
@@ -253,16 +337,18 @@ function AppShell({ children }: { children: ReactNode }) {
               end={path === "/dashboard"}
               to={path}
               key={path}
+              aria-label={label}
+              title={collapsed && !mobile ? label : undefined}
               onClick={() => setDrawer(false)}
               className={({ isActive }) => isActive ? s.active : s.navLink}
             >
-              <Icon size={21} aria-hidden="true" />{label}
+              <Icon size={21} aria-hidden="true" /><span className={s.navText}>{label}</span>
             </NavLink>
           ))}
         </nav>
         <div className={s.user}>
-          <b aria-hidden="true">T</b>
-          <span><strong>Pemilik toko</strong><small>Akun toko</small></span>
+          <b aria-hidden="true">M</b>
+          <span><strong>Mey</strong><small>Pemilik toko</small></span>
           <button type="button" aria-label="Keluar" onClick={logOut}><LogOut aria-hidden="true" /></button>
         </div>
       </aside>
@@ -281,7 +367,10 @@ function AppShell({ children }: { children: ReactNode }) {
           <Logo />
           <Theme />
         </div>
-        {children}
+        {pagePending && <PageSkeleton path={location.pathname} />}
+        <div className={pagePending ? s.hiddenContent : ""} aria-hidden={pagePending}>
+          {children}
+        </div>
         <Theme className={s.desktopTheme} />
       </main>
     </div>
@@ -309,7 +398,8 @@ function ComingSoon() {
 }
 
 function PageSuspense({ children }: { children: ReactNode }) {
-  return <Suspense fallback={<p className={s.coming} role="status">Memuat halaman...</p>}>{children}</Suspense>;
+  const location = useLocation();
+  return <Suspense fallback={<PageSkeleton path={location.pathname} />}>{children}</Suspense>;
 }
 
 class PageBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {

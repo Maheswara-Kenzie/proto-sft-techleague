@@ -31,22 +31,6 @@
   line-height: 1.5;
 }
 
-.sampleNotice {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  max-width: 325px;
-  margin: 0 0 3px;
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.sampleNotice svg {
-  flex: 0 0 auto;
-  margin-top: 1px;
-}
-
 .metricGrid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -202,12 +186,6 @@
 .expenseBreakdown strong {
   color: var(--text);
   margin-left: 6px;
-}
-
-.expenseBreakdown span:nth-child(even) {
-  grid-column: 1 / -1;
-  margin-top: -6px;
-  font-size: 11px;
 }
 
 .mixPanel {
@@ -899,7 +877,7 @@
 .inventoryTabs button:active,
 .scenarioNav button:active,
 .primaryButton:active {
-  transform: translateY(1px);
+  transform: scale(0.98);
 }
 
 .primaryButton:disabled {
@@ -1017,10 +995,6 @@
     font-size: 30px;
   }
 
-  .sampleNotice {
-    margin-top: 12px;
-  }
-
   .metricGrid {
     gap: 9px;
   }
@@ -1058,11 +1032,6 @@
 
   .expenseBreakdown {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .expenseBreakdown span:nth-child(even) {
-    grid-column: auto;
-    margin: -4px 0 4px;
   }
 
   .donutWrap {
@@ -1193,5 +1162,108 @@
   .scenarioNav button:active,
   .primaryButton:active {
     transform: none;
+  }
+}
+
+.metric,
+.transactionList li,
+.productRow,
+.inventoryRow {
+  transition: transform 150ms ease-out, border-color 150ms ease-out, background-color 150ms ease-out, box-shadow 150ms ease-out;
+}
+
+.metric:hover {
+  transform: translateY(-2px);
+  border-color: var(--olive);
+  box-shadow: 0 3px 8px #14141412;
+}
+
+.transactionList li:hover,
+.productRow:hover,
+.inventoryRow:hover {
+  transform: translateY(-1px);
+  border-color: var(--olive);
+  background: var(--bg-field);
+}
+
+.inventoryTabs button,
+.scenarioNav button,
+.primaryButton {
+  transition: transform 150ms ease-out, background-color 150ms ease-out, border-color 150ms ease-out, filter 150ms ease-out;
+}
+
+.loadingRows {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+}
+
+.loadingBlock {
+  display: block;
+  height: 13px;
+  border-radius: 8px;
+  background: linear-gradient(100deg, var(--pastel-soft) 25%, var(--bg-field) 50%, var(--pastel-soft) 75%);
+  background-size: 220% 100%;
+  animation: business-shimmer 1.1s ease-in-out infinite;
+}
+
+.loadingBlock:nth-child(odd) {
+  width: 92%;
+}
+
+.loadingBlock:nth-child(even) {
+  width: 70%;
+}
+
+.tabLoading {
+  min-height: 190px;
+  display: flex;
+  align-items: center;
+  padding: 18px 0;
+}
+
+.loadingPanel {
+  display: flex;
+  align-items: center;
+}
+
+.screenReaderOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@keyframes business-shimmer {
+  to {
+    background-position: -220% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .metric,
+  .transactionList li,
+  .productRow,
+  .inventoryRow,
+  .inventoryTabs button,
+  .scenarioNav button,
+  .primaryButton {
+    transition: none;
+  }
+
+  .metric:hover,
+  .transactionList li:hover,
+  .productRow:hover,
+  .inventoryRow:hover {
+    transform: none;
+  }
+
+  .loadingBlock {
+    animation: none;
   }
 }

@@ -3,7 +3,10 @@
 button:enabled,a[href],select:enabled,input[type="checkbox"]:enabled{cursor:pointer}
 button:disabled,select:disabled,input:disabled{cursor:not-allowed}
 label:has(> input[type="checkbox"]:enabled){cursor:pointer}
+button:enabled{transition:transform 150ms ease-out,background-color 150ms ease-out,border-color 150ms ease-out,color 150ms ease-out}
+button:enabled svg{transition:transform 150ms ease-out}
 button:enabled:hover,a[href]:hover{filter:brightness(.94)}
-button:enabled:active{transform:translateY(1px)}
-@media(prefers-reduced-motion:reduce){button:enabled:active{transform:none}}
+button:enabled:hover svg{transform:scale(1.05)}
+button:enabled:active{transform:scale(.98)}
+@media(prefers-reduced-motion:reduce){button:enabled{transition:none}button:enabled:active{transform:none}button:enabled:hover svg{transform:none}}
 

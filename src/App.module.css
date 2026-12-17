@@ -12,3 +12,37 @@
 @media(min-width:901px) and (max-width:1920px){#root{zoom:.8;width:125%;min-height:125vh}}
 .sidebar nav a:not(.active),.sidebar nav a:not(.active):link,.sidebar nav a:not(.active):visited,.sidebar nav a:not(.active):hover{border:0!important;border-bottom:0!important;box-shadow:none!important;text-decoration:none!important;background:transparent!important;background-image:none!important}.sidebar nav a:not(.active):not(:focus-visible){outline:none!important}.sidebar nav a.active{border:2px solid var(--ink)!important;box-shadow:0 4px 0 var(--ink)!important;background:var(--lime)!important}
 @media(max-width:560px){.mobileHead{gap:8px}.mobileHead>button:first-child{width:44px;height:44px;display:grid;place-items:center;flex:none}.mobileHead .logo{min-width:0;gap:7px}.mobileHead .logo>span:last-child{font-size:12px}.mobileHead .logoIcon{width:34px;height:34px}.mobileHead .theme{width:44px;height:44px;flex:none}}
+
+.sidebarHeader{min-height:42px;display:flex;align-items:center;justify-content:space-between;gap:8px}.sidebarLogo{min-width:0;flex:1;overflow:hidden}.sidebarToggle{width:40px;height:40px;flex:none;display:grid;place-items:center;border:1px solid var(--border);border-radius:12px;background:var(--bg-field);color:var(--text);cursor:pointer;transition:background-color .15s ease-out,border-color .15s ease-out,transform .15s ease-out}.sidebarToggle:hover{background:var(--pastel-soft);border-color:var(--olive)}.sidebarToggle svg{transition:transform .15s ease-out}.sidebarToggle:hover svg{transform:scale(1.05)}
+.hiddenContent{position:absolute;inset:5px 0 92px;overflow:hidden;visibility:hidden;pointer-events:none}
+.pageSkeleton{min-height:620px}
+.skeletonHeading{display:grid;gap:12px;margin:4px 82px 26px 0}
+.skeletonBlock{display:block;height:12px;border-radius:8px;background:linear-gradient(100deg,var(--pastel-soft) 25%,var(--bg-field) 50%,var(--pastel-soft) 75%);background-size:220% 100%;animation:skeleton-shimmer 1.1s ease-in-out infinite}
+.skeletonTitle{width:min(370px,70%);height:38px}
+.skeletonDescription{width:min(520px,85%)}
+.skeletonCard{min-width:0;padding:20px;border:1px solid var(--border);border-radius:20px;background:var(--bg-surface)}
+.skeletonRows{display:grid;gap:16px;margin-top:8px}
+.skeletonRows .skeletonBlock:nth-child(odd){width:92%}
+.skeletonRows .skeletonBlock:nth-child(even){width:70%}
+.skeletonMetrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.skeletonMetric{min-height:144px;display:flex;align-items:center}
+.skeletonMetric .skeletonRows{width:100%}
+.skeletonDashboard{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(310px,1fr);gap:16px;margin-top:18px}
+.skeletonChart{min-height:420px;padding-top:24px}
+.skeletonChart .skeletonRows{gap:50px;margin-top:42px}
+.skeletonStack{display:grid;gap:16px}
+.skeletonStack .skeletonCard{min-height:190px}
+.skeletonLarge{min-height:300px;padding-top:24px}
+.skeletonTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-bottom:14px}
+.skeletonTabs .skeletonBlock{height:78px;border:1px solid var(--border);border-radius:12px}
+.skeletonTwoColumns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.srOnly{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@keyframes skeleton-shimmer{to{background-position:-220% 0}}
+
+@media(min-width:901px){.shell{display:flex;align-items:stretch}.sidebar{width:260px;min-width:0;flex:0 0 260px;overflow:hidden;transition:width .2s ease-in-out,flex-basis .2s ease-in-out}.main{width:0;flex:1;min-width:0}.sidebar nav a{transition:background-color .15s ease-out,border-color .15s ease-out,transform .15s ease-out}.sidebar nav a svg{flex:none;transition:transform .15s ease-out}.sidebar nav a:hover svg{transform:scale(1.05)}.shell.collapsed .sidebar{width:68px;flex-basis:68px;padding-inline:8px}.shell.collapsed .sidebarHeader{justify-content:center}.shell.collapsed .sidebarLogo,.shell.collapsed .menuLabel,.shell.collapsed .navText,.shell.collapsed .user>span{display:none}.shell.collapsed .sidebar nav a{justify-content:center;gap:0;padding-inline:0}.shell.collapsed .user{flex-direction:column;justify-content:center;gap:8px;padding-top:12px}.shell.collapsed .user button{width:40px;height:40px;padding:8px}}
+@media(min-width:901px) and (max-width:1100px){.sidebar{width:230px;flex-basis:230px}}
+@media(max-width:1220px){.skeletonMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}.skeletonDashboard{grid-template-columns:minmax(0,1.3fr) minmax(280px,.9fr)}}
+@media(max-width:900px){.pageSkeleton{min-height:700px}.skeletonHeading{margin-right:0}.skeletonDashboard,.skeletonTwoColumns{grid-template-columns:minmax(0,1fr)}.skeletonStack{grid-template-columns:repeat(2,minmax(0,1fr))}.skeletonTabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.skeletonMetrics{grid-template-columns:minmax(0,1fr)}.skeletonMetric{min-height:112px}.skeletonStack{grid-template-columns:minmax(0,1fr)}.skeletonChart{min-height:330px}.skeletonTabs{grid-template-columns:minmax(0,1fr)}.skeletonTabs .skeletonBlock{height:54px}.skeletonTitle{height:32px}}
+@media(prefers-reduced-motion:reduce){.skeletonBlock{animation:none}}
+.user>b{width:44px;height:44px;flex:0 0 44px;display:grid;place-items:center;border-radius:50%;padding:0}

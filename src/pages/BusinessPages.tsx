@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -29,7 +29,6 @@ import {
   latestTransactions,
   products,
   profitMix,
-  sampleDataNotice,
   type InventoryGroup,
   type Period,
 } from "../data/mockBusinessData";
@@ -50,7 +49,6 @@ function PageHeading({ title, description }: { title: ReactNode; description: st
         <h1>{title}</h1>
         <p className={s.description}>{description}</p>
       </div>
-      <p className={s.sampleNotice}><CircleAlert size={16} aria-hidden="true" />{sampleDataNotice}</p>
     </header>
   );
 }
@@ -80,6 +78,14 @@ function Metric({
   );
 }
 
+function LoadingRows({ count = 4 }: { count?: number }) {
+  return (
+    <div className={s.loadingRows} aria-hidden="true">
+      {Array.from({ length: count }, (_, index) => <span className={s.loadingBlock} key={index} />)}
+    </div>
+  );
+}
+
 export function DashboardPage() {
   const [period, setPeriod] = useState<Period>("bulanan");
   const selectedData = comparisonData[period];
@@ -87,7 +93,7 @@ export function DashboardPage() {
   return (
     <>
       <PageHeading
-        title={<>Ringkasan <i className="serif">usaha</i></>}
+        title={<>Halo <i className="serif">Mey</i>!, Begini kondisi tokomu</>}
         description="Ringkasan pemasukan, biaya, dan transaksi memakai data contoh Juni 2026."
       />
       <section className={s.metricGrid} aria-label="Ringkasan keuangan">
@@ -142,9 +148,7 @@ export function DashboardPage() {
           </div>
           <div className={s.expenseBreakdown}>
             <span>Pengeluaran tetap <strong>{rupiah(dashboardTotals.fixedExpense)}</strong></span>
-            <span>Sewa, gaji, dan biaya rutin</span>
             <span>Pengeluaran tidak tetap <strong>{rupiah(dashboardTotals.variableExpense)}</strong></span>
-            <span>Bahan baku, listrik, dan biaya operasional</span>
           </div>
         </article>
 
@@ -256,7 +260,6 @@ export function BusinessPerformancePage() {
         <div className={s.insightIntro}>
           <p className={s.kicker}>TREN PASAR</p>
           <h2>Yang perlu diperhatikan</h2>
-          <p>Gunakan arah tren sebagai petunjuk untuk menguji keputusan, bukan jaminan hasil.</p>
         </div>
         <div className={s.insightList}>
           {products.map((product) => (
@@ -279,8 +282,24 @@ const inventoryTabs: Array<{ id: InventoryGroup; label: string; description: str
 
 export function InventoryPage() {
   const [activeGroup, setActiveGroup] = useState<InventoryGroup>("menipis");
+  const [tabPending, setTabPending] = useState(false);
+  const tabTimer = useRef<number | undefined>(undefined);
   const tab = inventoryTabs.find((item) => item.id === activeGroup) ?? inventoryTabs[0];
   const visibleItems = inventoryItems.filter((item) => item.group === activeGroup);
+
+  useEffect(() => () => {
+    if (tabTimer.current !== undefined) window.clearTimeout(tabTimer.current);
+  }, []);
+
+  function selectGroup(group: InventoryGroup) {
+    setActiveGroup(group);
+    setTabPending(true);
+    if (tabTimer.current !== undefined) window.clearTimeout(tabTimer.current);
+    tabTimer.current = window.setTimeout(() => {
+      setTabPending(false);
+      tabTimer.current = undefined;
+    }, 350);
+  }
 
   return (
     <>
@@ -297,7 +316,7 @@ export function InventoryPage() {
               aria-pressed={activeGroup === item.id}
               className={activeGroup === item.id ? s.selectedTab : ""}
               key={item.id}
-              onClick={() => setActiveGroup(item.id)}
+              onClick={() => selectGroup(item.id)}
             >
               <span>{item.label}</span><strong>{count}</strong>
             </button>
@@ -311,7 +330,12 @@ export function InventoryPage() {
           <div><h2>{tab.label}</h2><p>{tab.description}</p></div>
           <span className={s.dataLabel}>Data contoh</span>
         </header>
-        {visibleItems.length === 0 ? (
+        {tabPending ? (
+          <div className={s.tabLoading} role="status" aria-label="Memuat daftar persediaan">
+            <span className={s.screenReaderOnly}>Memuat daftar persediaan...</span>
+            <LoadingRows count={4} />
+          </div>
+        ) : visibleItems.length === 0 ? (
           <p className={s.emptyState}>Belum ada produk dalam kelompok ini. Perbarui data stok untuk melihat rekomendasi.</p>
         ) : (
           <div className={s.inventoryList}>
@@ -346,6 +370,8 @@ const scenarioTabs: Array<{ id: Scenario; title: string; description: string }> 
 
 export function DecisionSimulatorPage() {
   const [scenario, setScenario] = useState<Scenario>("profit");
+  const [scenarioPending, setScenarioPending] = useState(false);
+  const scenarioTimer = useRef<number | undefined>(undefined);
   const [productId, setProductId] = useState(products[0].id);
   const selectedProduct = products.find((product) => product.id === productId) ?? products[0];
   const [sellingPrice, setSellingPrice] = useState(String(selectedProduct.sellingPrice));
@@ -356,6 +382,20 @@ export function DecisionSimulatorPage() {
   const [monthlyMargin, setMonthlyMargin] = useState("30");
   const [profitCalculated, setProfitCalculated] = useState(false);
   const [bepCalculated, setBepCalculated] = useState(false);
+
+  useEffect(() => () => {
+    if (scenarioTimer.current !== undefined) window.clearTimeout(scenarioTimer.current);
+  }, []);
+
+  function changeScenario(nextScenario: Scenario) {
+    setScenario(nextScenario);
+    setScenarioPending(true);
+    if (scenarioTimer.current !== undefined) window.clearTimeout(scenarioTimer.current);
+    scenarioTimer.current = window.setTimeout(() => {
+      setScenarioPending(false);
+      scenarioTimer.current = undefined;
+    }, 350);
+  }
 
   const perUnitProfit = Number(sellingPrice) - Number(unitCost);
   const unitCount = Math.max(0, Number(quantity) || 0);
@@ -399,13 +439,20 @@ export function DecisionSimulatorPage() {
             key={tab.id}
             className={scenario === tab.id ? s.scenarioActive : ""}
             aria-pressed={scenario === tab.id}
-            onClick={() => setScenario(tab.id)}
+            onClick={() => changeScenario(tab.id)}
           >
             <span>{tab.title}</span><small>{tab.description}</small>
           </button>
         ))}
       </nav>
 
+      {scenarioPending ? (
+        <section className={s.simulatorGrid} role="status" aria-label="Memuat hasil simulasi">
+          <span className={s.screenReaderOnly}>Memuat hasil simulasi...</span>
+          <article className={`${s.panel} ${s.inputPanel} ${s.loadingPanel}`} aria-hidden="true"><LoadingRows count={5} /></article>
+          <article className={`${s.panel} ${s.resultPanel} ${s.loadingPanel}`} aria-hidden="true"><LoadingRows count={4} /></article>
+        </section>
+      ) : (
       <section className={s.simulatorGrid} aria-label={`Mode simulasi: ${activeTab.title}`}>
         <article className={`${s.panel} ${s.inputPanel}`}>
           <header className={s.panelHeading}>
@@ -546,6 +593,7 @@ export function DecisionSimulatorPage() {
           )}
         </article>
       </section>
+      )}
     </>
   );
 }
