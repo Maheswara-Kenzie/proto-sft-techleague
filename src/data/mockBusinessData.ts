@@ -83,7 +83,7 @@ export const inventoryItems: InventoryItem[] = [
 ];
 
 export const profitMix = [
-  { name: "Laba bersih", value: dashboardTotals.netProfit, color: "var(--chart-income)" },
+  { name: "Laba bersih", value: dashboardTotals.netProfit, color: "var(--chart-profit)" },
   { name: "Pengeluaran tetap", value: dashboardTotals.fixedExpense, color: "var(--chart-fixed)" },
   { name: "Pengeluaran tidak tetap", value: dashboardTotals.variableExpense, color: "var(--chart-variable)" },
 ];

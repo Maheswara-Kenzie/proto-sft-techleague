@@ -10,3 +10,6 @@ button:enabled:hover svg{transform:scale(1.05)}
 button:enabled:active{transform:scale(.98)}
 @media(prefers-reduced-motion:reduce){button:enabled{transition:none}button:enabled:active{transform:none}button:enabled:hover svg{transform:none}}
 
+@keyframes dashboard-fade-in{from{opacity:0}to{opacity:1}}
+@tailwind utilities;
+

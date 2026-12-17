@@ -64,6 +64,29 @@
   flex: 0 0 auto;
 }
 
+.metricIcon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--bg-field);
+}
+
+.metricIconIncome {
+  color: var(--chart-income);
+}
+
+.metricIconOutcome {
+  color: var(--text-error);
+}
+
+.metricIconNeutral {
+  color: var(--text);
+}
+
 .metric > strong {
   display: block;
   max-width: 100%;
@@ -886,9 +909,32 @@
 }
 
 [data-theme="dark"] .incomeMetric,
-[data-theme="dark"] .cashMetric,
-[data-theme="dark"] .insightSection {
+[data-theme="dark"] .outcomeMetric,
+[data-theme="dark"] .profitMetric,
+[data-theme="dark"] .cashMetric {
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme="dark"] .incomeMetric {
   background: var(--pastel-lime);
+}
+
+[data-theme="dark"] .outcomeMetric {
+  background: var(--pastel-pink);
+}
+
+[data-theme="dark"] .profitMetric {
+  background: var(--pastel-blue);
+}
+
+[data-theme="dark"] .cashMetric {
+  background: var(--pastel-soft);
+}
+
+[data-theme="dark"] .insightSection {
+  border-color: var(--border);
+  background: var(--bg-field);
   color: var(--text);
 }
 
@@ -911,8 +957,12 @@
   color: var(--text-error);
 }
 
+[data-theme="dark"] .inventoryTabs button[aria-pressed="true"],
 [data-theme="dark"] .scenarioNav button[aria-pressed="true"] {
-  color: var(--ink);
+  border: 1px solid var(--border);
+  background: var(--bg-field);
+  box-shadow: inset 3px 0 0 var(--lime);
+  color: var(--text);
 }
 
 @media (max-width: 1220px) {

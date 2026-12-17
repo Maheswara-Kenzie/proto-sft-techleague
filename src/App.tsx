@@ -267,13 +267,15 @@ function AppShell({ children }: { children: ReactNode }) {
   const [drawer, setDrawer] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [pagePending, setPagePending] = useState(true);
+  const [readyPath, setReadyPath] = useState<string | null>(null);
+  const pagePending = readyPath !== location.pathname;
   const menuButton = useRef<HTMLButtonElement>(null);
   const sidebar = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    setPagePending(true);
-    const timer = window.setTimeout(() => setPagePending(false), 350);
+    const path = location.pathname;
+    setReadyPath(null);
+    const timer = window.setTimeout(() => setReadyPath(path), 450);
     return () => window.clearTimeout(timer);
   }, [location.pathname]);
 
@@ -368,8 +370,11 @@ function AppShell({ children }: { children: ReactNode }) {
           <Theme />
         </div>
         {pagePending && <PageSkeleton path={location.pathname} />}
-        <div className={pagePending ? s.hiddenContent : ""} aria-hidden={pagePending}>
-          {children}
+        <div
+          className={pagePending ? s.hiddenContent : ""}
+          aria-hidden={pagePending}
+        >
+          {!pagePending && children}
         </div>
         <Theme className={s.desktopTheme} />
       </main>

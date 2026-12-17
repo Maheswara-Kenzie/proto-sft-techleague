@@ -46,3 +46,38 @@
 @media(max-width:560px){.skeletonMetrics{grid-template-columns:minmax(0,1fr)}.skeletonMetric{min-height:112px}.skeletonStack{grid-template-columns:minmax(0,1fr)}.skeletonChart{min-height:330px}.skeletonTabs{grid-template-columns:minmax(0,1fr)}.skeletonTabs .skeletonBlock{height:54px}.skeletonTitle{height:32px}}
 @media(prefers-reduced-motion:reduce){.skeletonBlock{animation:none}}
 .user>b{width:44px;height:44px;flex:0 0 44px;display:grid;place-items:center;border-radius:50%;padding:0}
+
+[data-theme=dark] .sidebar nav a.active,
+[data-theme=dark] .sidebar nav a.active:link,
+[data-theme=dark] .sidebar nav a.active:visited,
+[data-theme=dark] .sidebar nav a.active:hover {
+  color: var(--text) !important;
+  border: 1px solid var(--border) !important;
+  background: var(--bg-field) !important;
+  box-shadow: inset 3px 0 0 var(--lime) !important;
+}
+
+[data-theme="dark"] .brand::after {
+  background: var(--bg-field);
+}
+
+[data-theme="dark"] .feature {
+  border-color: var(--border);
+  background: var(--bg-field);
+}
+
+[data-theme="dark"] .feature > span,
+[data-theme="dark"] .logo b,
+[data-theme="dark"] .user > b,
+[data-theme="dark"] .dashHead mark,
+[data-theme="dark"] .todoCard h2 b {
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text);
+}
+
+[data-theme="dark"] .logoIcon {
+  border: 1px solid var(--border);
+  background: var(--bg-field);
+  color: var(--text);
+}

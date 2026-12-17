@@ -5,6 +5,7 @@ import {
   ChartNoAxesColumn,
   CircleAlert,
   ClipboardCheck,
+  CreditCard,
   Package,
   TriangleAlert,
   Wallet,
@@ -93,26 +94,42 @@ export function DashboardPage() {
   return (
     <>
       <PageHeading
-        title={<>Halo <i className="serif">Mey</i>!, Begini kondisi tokomu</>}
+        title={
+          <>
+            <span className="inline-block animate-[dashboard-fade-in_350ms_ease-out_0ms_both]">Halo</span>{" "}
+            <span className="inline-block animate-[dashboard-fade-in_350ms_ease-out_45ms_both]"><i className="serif">Mey</i>!</span>{" "}
+            <span className="inline-block animate-[dashboard-fade-in_350ms_ease-out_90ms_both]">Begini</span>{" "}
+            <span className="inline-block animate-[dashboard-fade-in_350ms_ease-out_135ms_both]">kondisi</span>{" "}
+            <span className="inline-block animate-[dashboard-fade-in_350ms_ease-out_180ms_both]">tokomu</span>
+          </>
+        }
         description="Ringkasan pemasukan, biaya, dan transaksi memakai data contoh Juni 2026."
       />
       <section className={s.metricGrid} aria-label="Ringkasan keuangan">
-        <Metric label="Income" value={rupiah(dashboardTotals.income)} note="Total pemasukan pada periode contoh." className={s.incomeMetric}>
-          <ArrowRight size={19} aria-hidden="true" />
+        <Metric label="Income" value={rupiah(dashboardTotals.income)} note="Total pemasukan pada periode contoh." className={`${s.incomeMetric} animate-[dashboard-fade-in_250ms_ease-out_80ms_both]`}>
+          <span className={`${s.metricIcon} ${s.metricIconIncome}`}>
+            <Wallet size={19} aria-hidden="true" />
+          </span>
         </Metric>
-        <Metric label="Outcome" value={rupiah(dashboardTotals.fixedExpense + dashboardTotals.variableExpense)} note={`Pengeluaran tetap: ${rupiah(dashboardTotals.fixedExpense)}. Tidak tetap: ${rupiah(dashboardTotals.variableExpense)}.`} className={s.outcomeMetric}>
-          <ArrowLeft size={19} aria-hidden="true" />
+        <Metric label="Outcome" value={rupiah(dashboardTotals.fixedExpense + dashboardTotals.variableExpense)} note={`Pengeluaran tetap: ${rupiah(dashboardTotals.fixedExpense)}. Tidak tetap: ${rupiah(dashboardTotals.variableExpense)}.`} className={`${s.outcomeMetric} animate-[dashboard-fade-in_250ms_ease-out_140ms_both]`}>
+          <span className={`${s.metricIcon} ${s.metricIconOutcome}`}>
+            <CreditCard size={19} aria-hidden="true" />
+          </span>
         </Metric>
-        <Metric label="Laba" value={rupiah(dashboardTotals.netProfit)} note={`Margin bersih ${new Intl.NumberFormat("id-ID").format(dashboardTotals.profitMargin)}% dari pemasukan.`} className={s.profitMetric}>
-          <Wallet size={19} aria-hidden="true" />
+        <Metric label="Laba" value={rupiah(dashboardTotals.netProfit)} note={`Margin bersih ${new Intl.NumberFormat("id-ID").format(dashboardTotals.profitMargin)}% dari pemasukan.`} className={`${s.profitMetric} animate-[dashboard-fade-in_250ms_ease-out_200ms_both]`}>
+          <span className={`${s.metricIcon} ${s.metricIconNeutral}`}>
+            <Wallet size={19} aria-hidden="true" />
+          </span>
         </Metric>
-        <Metric label="Arus keuangan" value={rupiah(dashboardTotals.cashFlow)} note="Arus kas bersih positif pada periode contoh." className={s.cashMetric}>
-          <ChartNoAxesColumn size={19} aria-hidden="true" />
+        <Metric label="Arus keuangan" value={rupiah(dashboardTotals.cashFlow)} note="Arus kas bersih positif pada periode contoh." className={`${s.cashMetric} animate-[dashboard-fade-in_250ms_ease-out_260ms_both]`}>
+          <span className={`${s.metricIcon} ${s.metricIconNeutral}`}>
+            <ChartNoAxesColumn size={19} aria-hidden="true" />
+          </span>
         </Metric>
       </section>
 
       <section className={s.dashboardGrid} aria-label="Grafik dan transaksi">
-        <article className={`${s.panel} ${s.chartPanel}`}>
+        <article className={`${s.panel} ${s.chartPanel} animate-[dashboard-fade-in_180ms_ease-out_300ms_both]`}>
           <header className={s.panelHeading}>
             <div>
               <h2>Income dibanding Outcome</h2>
@@ -153,7 +170,7 @@ export function DashboardPage() {
         </article>
 
         <div className={s.dashboardSide}>
-          <article className={`${s.panel} ${s.mixPanel}`}>
+          <article className={`${s.panel} ${s.mixPanel} animate-[dashboard-fade-in_180ms_ease-out_360ms_both]`}>
             <header className={s.panelHeading}>
               <div>
                 <h2>Komposisi keuangan</h2>
@@ -184,7 +201,7 @@ export function DashboardPage() {
             </div>
           </article>
 
-          <article className={`${s.panel} ${s.transactionsPanel}`}>
+          <article className={`${s.panel} ${s.transactionsPanel} animate-[dashboard-fade-in_180ms_ease-out_420ms_both]`}>
             <header className={s.panelHeading}>
               <div>
                 <h2>Transaksi terbaru</h2>
@@ -298,7 +315,7 @@ export function InventoryPage() {
     tabTimer.current = window.setTimeout(() => {
       setTabPending(false);
       tabTimer.current = undefined;
-    }, 350);
+    }, 450);
   }
 
   return (
@@ -394,7 +411,7 @@ export function DecisionSimulatorPage() {
     scenarioTimer.current = window.setTimeout(() => {
       setScenarioPending(false);
       scenarioTimer.current = undefined;
-    }, 350);
+    }, 450);
   }
 
   const perUnitProfit = Number(sellingPrice) - Number(unitCost);
