@@ -4,11 +4,13 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 use tech_league_backend::api::{AppState, Server};
+use tech_league_backend::auth::JwtService;
 
 fn start_server(database_url: &str) -> SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind port test");
     let addr = listener.local_addr().expect("alamat listener");
-    Server::with_state(listener, AppState::new(database_url)).spawn();
+    let jwt = JwtService::ephemeral(3600).expect("JWT test");
+    Server::with_state(listener, AppState::new(database_url, jwt)).spawn();
     addr
 }
 

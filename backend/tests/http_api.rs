@@ -5,15 +5,25 @@ use std::time::Duration;
 
 use serde_json::Value;
 use tech_league_backend::api::{AppState, Server};
+use tech_league_backend::auth::JwtService;
 
 const UNREACHABLE_DB: &str = "postgres://postgres@127.0.0.1:1/toko";
 
-fn start_server(database_url: &str) -> SocketAddr {
+fn test_state(database_url: &str) -> AppState {
+    let jwt = JwtService::ephemeral(3600).expect("JWT test");
+    AppState::new(database_url, jwt)
+}
+
+fn start_server_with(database_url: &str, state: AppState) -> SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind port test");
     let addr = listener.local_addr().expect("alamat listener");
-    let server = Server::with_state(listener, AppState::new(database_url));
+    let server = Server::with_state(listener, state);
     server.spawn();
     addr
+}
+
+fn start_server(database_url: &str) -> SocketAddr {
+    start_server_with(database_url, test_state(database_url))
 }
 
 struct HttpResponse {

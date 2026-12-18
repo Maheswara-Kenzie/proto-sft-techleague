@@ -3,40 +3,85 @@
 pub mod error;
 pub mod handlers;
 pub mod http;
-mod util;
 mod validate;
 
+use std::collections::VecDeque;
 use std::io::BufReader;
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
-
-use postgres::Client;
+use std::time::Duration;
 
 use crate::api::error::ApiError;
 use crate::api::handlers::{auth, catalog, dashboard, inventory, orders, products, qc};
 use crate::api::http::{Request, Response};
+use crate::auth::{AuthError, JwtService, RateLimiter};
+use crate::config::Config;
+use crate::db::{DbError, PgPool, PoolConfig, PooledClient};
+use crate::logging;
 
-const DEFAULT_ALLOWED_ORIGINS: [&str; 2] = ["http://localhost:5173", "http://127.0.0.1:5173"];
+const DEFAULT_POOL_ACQUIRE_TIMEOUT: Duration = Duration::from_millis(5_000);
 
-/// State bersama per server (URL database + daftar origin CORS yang diizinkan).
+/// State bersama per server: pool DB, layanan JWT, CORS, rate limit, dan batas HTTP.
 #[derive(Clone)]
 pub struct AppState {
-    database_url: Arc<str>,
+    pool: PgPool,
+    jwt: JwtService,
     allowed_origins: Arc<Vec<String>>,
+    rate_limiter: Arc<RateLimiter>,
+    http_max_connections: usize,
+    http_queue_size: usize,
 }
 
 impl AppState {
-    pub fn new(database_url: impl Into<String>) -> Self {
+    /// Konstruksi state dengan konfigurasi default (untuk test/lokal).
+    pub fn new(database_url: impl Into<String>, jwt: JwtService) -> Self {
         Self {
-            database_url: Arc::from(database_url.into()),
+            pool: PgPool::new(
+                database_url,
+                PoolConfig {
+                    max_size: crate::config::DEFAULT_DATABASE_POOL_SIZE,
+                    acquire_timeout: DEFAULT_POOL_ACQUIRE_TIMEOUT,
+                    ssl_root_cert: None,
+                },
+            ),
+            jwt,
             allowed_origins: Arc::new(
-                DEFAULT_ALLOWED_ORIGINS
+                crate::config::DEFAULT_ALLOWED_ORIGINS
                     .iter()
                     .map(|origin| (*origin).to_owned())
                     .collect(),
             ),
+            rate_limiter: Arc::new(RateLimiter::new(
+                crate::config::DEFAULT_AUTH_RATE_LIMIT_MAX,
+                Duration::from_secs(crate::config::DEFAULT_AUTH_RATE_LIMIT_WINDOW_SECS),
+            )),
+            http_max_connections: crate::config::DEFAULT_HTTP_MAX_CONNECTIONS,
+            http_queue_size: crate::config::DEFAULT_HTTP_QUEUE_SIZE,
         }
+    }
+
+    /// Bangun state produksi dari `Config` tervalidasi.
+    pub fn from_config(config: &Config) -> Result<Self, AuthError> {
+        let jwt = JwtService::new(config.jwt_secret.clone(), config.jwt_ttl_secs)?;
+        Ok(Self {
+            pool: PgPool::new(
+                config.database_url.clone(),
+                PoolConfig {
+                    max_size: config.database_pool_size,
+                    acquire_timeout: config.database_acquire_timeout,
+                    ssl_root_cert: config.database_ssl_root_cert.clone(),
+                },
+            ),
+            jwt,
+            allowed_origins: Arc::new(config.allowed_origins.clone()),
+            rate_limiter: Arc::new(RateLimiter::new(
+                config.auth_rate_limit_max,
+                Duration::from_secs(config.auth_rate_limit_window_secs),
+            )),
+            http_max_connections: config.http_max_connections,
+            http_queue_size: config.http_queue_size,
+        })
     }
 
     pub fn with_allowed_origins(mut self, origins: Vec<String>) -> Self {
@@ -44,9 +89,58 @@ impl AppState {
         self
     }
 
-    pub fn connect(&self) -> Result<Client, ApiError> {
-        crate::db::connect(&self.database_url)
-            .map_err(|err| ApiError::internal(format!("koneksi database gagal: {err}")))
+    pub fn with_jwt(mut self, jwt: JwtService) -> Self {
+        self.jwt = jwt;
+        self
+    }
+
+    pub fn with_rate_limit(mut self, max_attempts: usize, window: Duration) -> Self {
+        self.rate_limiter = Arc::new(RateLimiter::new(max_attempts, window));
+        self
+    }
+
+    pub fn with_http_limits(mut self, max_connections: usize, queue_size: usize) -> Self {
+        self.http_max_connections = max_connections.max(1);
+        self.http_queue_size = queue_size.max(1);
+        self
+    }
+
+    pub fn jwt(&self) -> &JwtService {
+        &self.jwt
+    }
+
+    pub fn pool(&self) -> &PgPool {
+        &self.pool
+    }
+
+    /// Ambil koneksi dari pool; kegagalan dipetakan ke envelope API tanpa detail internal.
+    pub fn acquire(&self) -> Result<PooledClient, ApiError> {
+        self.pool.acquire().map_err(|err| match err {
+            DbError::PoolTimeout => ApiError::service_unavailable(
+                "Server sedang sibuk. Coba lagi beberapa saat lagi.",
+            ),
+            other => ApiError::internal(format!("database: {other}")),
+        })
+    }
+
+    /// Batasi percobaan endpoint autentikasi per IP klien.
+    pub fn check_auth_rate_limit(
+        &self,
+        operation: &str,
+        request: &Request,
+    ) -> Result<(), ApiError> {
+        let client = request.client_ip.as_deref().unwrap_or("unknown");
+        let key = format!("{operation}:{client}");
+        match self.rate_limiter.check(&key) {
+            Ok(()) => Ok(()),
+            Err(retry_after) => {
+                let secs = retry_after
+                    .as_secs()
+                    .saturating_add(u64::from(retry_after.subsec_nanos() > 0))
+                    .max(1);
+                Err(ApiError::rate_limited(secs))
+            }
+        }
     }
 
     fn is_allowed_origin(&self, origin: &str) -> bool {
@@ -54,19 +148,59 @@ impl AppState {
     }
 }
 
-/// Server HTTP sinkron: satu thread per koneksi.
+struct ConnectionQueue {
+    items: Mutex<VecDeque<TcpStream>>,
+    available: Condvar,
+}
+
+impl ConnectionQueue {
+    fn new() -> Self {
+        Self {
+            items: Mutex::new(VecDeque::new()),
+            available: Condvar::new(),
+        }
+    }
+
+    fn push(&self, stream: TcpStream, capacity: usize) -> bool {
+        let mut items = match self.items.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if items.len() >= capacity {
+            return false;
+        }
+        items.push_back(stream);
+        self.available.notify_one();
+        true
+    }
+
+    fn pop(&self) -> TcpStream {
+        let mut items = match self.items.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        loop {
+            if let Some(stream) = items.pop_front() {
+                return stream;
+            }
+            items = match self.available.wait(items) {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+        }
+    }
+}
+
+/// Server HTTP sinkron dengan worker terbatas dan antrean koneksi terbatas.
 pub struct Server {
     listener: TcpListener,
     state: AppState,
 }
 
 impl Server {
-    pub fn bind(addr: SocketAddr, database_url: impl Into<String>) -> std::io::Result<Self> {
+    pub fn bind(addr: SocketAddr, state: AppState) -> std::io::Result<Self> {
         let listener = TcpListener::bind(addr)?;
-        Ok(Self {
-            listener,
-            state: AppState::new(database_url),
-        })
+        Ok(Self { listener, state })
     }
 
     pub fn with_state(listener: TcpListener, state: AppState) -> Self {
@@ -80,22 +214,53 @@ impl Server {
     /// Jalankan loop accept tanpa henti.
     pub fn serve(self) -> std::io::Result<()> {
         let addr = self.listener.local_addr()?;
-        println!(
-            "{} HTTP server mendengarkan di http://{}",
-            env!("CARGO_PKG_NAME"),
-            addr
+        logging::info(
+            "http",
+            &format!(
+                "{} HTTP server mendengarkan di http://{} ({} worker, antrean {})",
+                env!("CARGO_PKG_NAME"),
+                addr,
+                self.state.http_max_connections,
+                self.state.http_queue_size
+            ),
         );
+
+        let queue = Arc::new(ConnectionQueue::new());
+        for _ in 0..self.state.http_max_connections.max(1) {
+            let queue = Arc::clone(&queue);
+            let state = self.state.clone();
+            thread::spawn(move || loop {
+                let stream = queue.pop();
+                if let Err(err) = handle_connection(stream, &state) {
+                    logging::warn("http", &format!("koneksi gagal: {err}"));
+                }
+            });
+        }
+
+        spawn_session_cleanup(self.state.clone());
+
+        let queue_capacity = self.state.http_queue_size.max(1);
         for incoming in self.listener.incoming() {
             match incoming {
-                Ok(stream) => {
-                    let state = self.state.clone();
-                    thread::spawn(move || {
-                        if let Err(err) = handle_connection(stream, &state) {
-                            eprintln!("[http] koneksi gagal: {err}");
+                Ok(mut stream) => {
+                    let queued = match stream.try_clone() {
+                        Ok(clone) => clone,
+                        Err(err) => {
+                            logging::warn("http", &format!("gagal menyiapkan koneksi: {err}"));
+                            continue;
                         }
-                    });
+                    };
+                    if !queue.push(queued, queue_capacity) {
+                        logging::warn("http", "antrean koneksi penuh; menolak koneksi baru");
+                        let _ = http::configure_stream(&stream);
+                        let response = ApiError::service_unavailable(
+                            "Server sedang sibuk. Coba lagi beberapa saat lagi.",
+                        )
+                        .to_response();
+                        let _ = http::write_response(&mut stream, &response, None);
+                    }
                 }
-                Err(err) => eprintln!("[http] accept gagal: {err}"),
+                Err(err) => logging::warn("http", &format!("accept gagal: {err}")),
             }
         }
         Ok(())
@@ -105,14 +270,34 @@ impl Server {
     pub fn spawn(self) -> thread::JoinHandle<()> {
         thread::spawn(move || {
             if let Err(err) = self.serve() {
-                eprintln!("[http] server berhenti: {err}");
+                logging::error("http", &format!("server berhenti: {err}"));
             }
         })
     }
 }
 
+fn spawn_session_cleanup(state: AppState) {
+    thread::spawn(move || loop {
+        thread::sleep(Duration::from_secs(3600));
+        match state.pool.acquire() {
+            Ok(mut pooled) => match pooled.client_mut() {
+                Ok(client) => match crate::auth::cleanup_sessions(client) {
+                    Ok(removed) if removed > 0 => {
+                        logging::info("auth", &format!("{removed} sesi kedaluwarsa dibersihkan"));
+                    }
+                    Ok(_) => {}
+                    Err(err) => logging::warn("auth", &format!("cleanup sesi gagal: {err}")),
+                },
+                Err(err) => logging::warn("auth", &format!("cleanup sesi gagal: {err}")),
+            },
+            Err(err) => logging::warn("auth", &format!("cleanup sesi gagal: {err}")),
+        }
+    });
+}
+
 fn handle_connection(mut stream: TcpStream, state: &AppState) -> std::io::Result<()> {
     http::configure_stream(&stream)?;
+    let client_ip = stream.peer_addr().ok().map(|addr| addr.ip().to_string());
     let read_stream = stream.try_clone()?;
     let mut reader = BufReader::new(read_stream);
 
@@ -143,7 +328,7 @@ fn handle_connection(mut stream: TcpStream, state: &AppState) -> std::io::Result
         return http::write_response(&mut stream, &response, allowed_origin);
     }
 
-    let response = match http::read_body(&mut reader, head) {
+    let response = match http::read_body(&mut reader, head, client_ip) {
         Ok(request) => match dispatch(state, &request) {
             Ok(response) => response,
             Err(err) => err.to_response(),
@@ -169,101 +354,166 @@ fn dispatch(state: &AppState, request: &Request) -> Result<Response, ApiError> {
 
     match (request.method.as_str(), segments.as_slice()) {
         ("GET", ["health"]) => Ok(catalog::health(state)),
-        ("GET", ["store-categories"]) => catalog::store_categories(state, request),
+        ("GET", ["store-categories"]) => {
+            let mut pooled = state.acquire()?;
+            let client = pooled
+                .client_mut()
+                .map_err(|err| ApiError::internal(format!("pool: {err}")))?;
+            catalog::store_categories(client)
+        }
         ("POST", ["auth", "register"]) => auth::register(state, request),
         ("POST", ["auth", "login"]) => auth::login(state, request),
         ("POST", ["auth", "logout"]) => {
-            let (mut client, auth) = handlers::require_auth(state, request)?;
-            auth::logout(&mut client, &auth)
+            let (mut pooled, auth) = handlers::require_auth(state, request)?;
+            let client = pooled
+                .client_mut()
+                .map_err(|err| ApiError::internal(format!("pool: {err}")))?;
+            auth::logout(client, &auth)
         }
         ("GET", ["auth", "me"]) => {
-            let (_client, auth) = handlers::require_auth(state, request)?;
+            let (_pooled, auth) = handlers::require_auth(state, request)?;
             Ok(auth::me(&auth))
         }
         ("GET", ["dashboard"]) => {
-            let (mut client, auth) = handlers::require_auth(state, request)?;
-            dashboard::dashboard(&mut client, &auth)
+            let (mut pooled, auth) = handlers::require_auth(state, request)?;
+            let client = pooled
+                .client_mut()
+                .map_err(|err| ApiError::internal(format!("pool: {err}")))?;
+            dashboard::dashboard(client, &auth)
         }
         ("GET", ["products"]) => {
-            let (mut client, auth) = handlers::require_auth(state, request)?;
-            products::list(&mut client, &auth, request)
+            with_auth_client(state, request, |client, auth| {
+                products::list(client, auth, request)
+            })
         }
         ("POST", ["products"]) => {
-            let (mut client, auth) = handlers::require_auth(state, request)?;
-            products::create(&mut client, &auth, request)
+            with_auth_client(state, request, |client, auth| {
+                products::create(client, auth, request)
+            })
         }
         ("GET", ["products", id]) => {
-            let (mut client, auth) = handlers::require_auth(state, request)?;
-            products::detail(&mut client, &auth, id)
+            with_auth_client(state, request, |client, auth| {
+                products::detail(client, auth, id)
+            })
         }
         ("PATCH", ["products", id]) => {
-            let (mut client, auth) = handlers::require_auth(state, request)?;
-            products::update(&mut client, &auth, id, request)
+            with_auth_client(state, request, |client, auth| {
+                products::update(client, auth, id, request)
+            })
         }
         ("GET", ["inventory"]) => {
-            let (mut client, auth) = handlers::require_auth(state, request)?;
-            inventory::list_inventory(&mut client, &auth, request)
+            with_auth_client(state, request, |client, auth| {
+                inventory::list_inventory(client, auth, request)
+            })
         }
         ("POST", ["inventory", product_id, "movements"]) => {
-            let (mut client, auth) = handlers::require_auth(state, request)?;
-            inventory::create_movement(&mut client, &auth, product_id, request)
+            with_auth_client(state, request, |client, auth| {
+                inventory::create_movement(client, auth, product_id, request)
+            })
         }
         ("GET", ["inventory", product_id, "movements"]) => {
-            let (mut client, auth) = handlers::require_auth(state, request)?;
-            inventory::list_movements(&mut client, &auth, product_id, request)
+            with_auth_client(state, request, |client, auth| {
+                inventory::list_movements(client, auth, product_id, request)
+            })
         }
         ("GET", ["orders"]) => {
-            let (mut client, auth) = handlers::require_auth(state, request)?;
-            orders::list(&mut client, &auth, request)
+            with_auth_client(state, request, |client, auth| {
+                orders::list(client, auth, request)
+            })
         }
         ("POST", ["orders"]) => {
-            let (mut client, auth) = handlers::require_auth(state, request)?;
-            orders::create(&mut client, &auth, request)
+            with_auth_client(state, request, |client, auth| {
+                orders::create(client, auth, request)
+            })
         }
         ("GET", ["orders", id]) => {
-            let (mut client, auth) = handlers::require_auth(state, request)?;
-            orders::detail(&mut client, &auth, id)
+            with_auth_client(state, request, |client, auth| {
+                orders::detail(client, auth, id)
+            })
         }
         ("PATCH", ["orders", id]) => {
-            let (mut client, auth) = handlers::require_auth(state, request)?;
-            orders::update(&mut client, &auth, id, request)
+            with_auth_client(state, request, |client, auth| {
+                orders::update(client, auth, id, request)
+            })
         }
         ("GET", ["qc-sops"]) => {
-            let (mut client, auth) = handlers::require_auth(state, request)?;
-            qc::list_sops(&mut client, &auth, request)
+            with_auth_client(state, request, |client, auth| {
+                qc::list_sops(client, auth, request)
+            })
         }
         ("POST", ["qc-sops"]) => {
-            let (mut client, auth) = handlers::require_auth(state, request)?;
-            qc::create_sop(&mut client, &auth, request)
+            with_auth_client(state, request, |client, auth| {
+                qc::create_sop(client, auth, request)
+            })
         }
         ("GET", ["qc-sops", id]) => {
-            let (mut client, auth) = handlers::require_auth(state, request)?;
-            qc::sop_detail(&mut client, &auth, id)
+            with_auth_client(state, request, |client, auth| {
+                qc::sop_detail(client, auth, id)
+            })
         }
         ("PATCH", ["qc-sops", id]) => {
-            let (mut client, auth) = handlers::require_auth(state, request)?;
-            qc::update_sop(&mut client, &auth, id, request)
+            with_auth_client(state, request, |client, auth| {
+                qc::update_sop(client, auth, id, request)
+            })
         }
         ("GET", ["qc-inspections"]) => {
-            let (mut client, auth) = handlers::require_auth(state, request)?;
-            qc::list_inspections(&mut client, &auth, request)
+            with_auth_client(state, request, |client, auth| {
+                qc::list_inspections(client, auth, request)
+            })
         }
         ("POST", ["qc-inspections"]) => {
-            let (mut client, auth) = handlers::require_auth(state, request)?;
-            qc::create_inspection(&mut client, &auth, request)
+            with_auth_client(state, request, |client, auth| {
+                qc::create_inspection(client, auth, request)
+            })
         }
         ("GET", ["qc-inspections", id]) => {
-            let (mut client, auth) = handlers::require_auth(state, request)?;
-            qc::inspection_detail(&mut client, &auth, id)
+            with_auth_client(state, request, |client, auth| {
+                qc::inspection_detail(client, auth, id)
+            })
         }
         ("PATCH", ["qc-inspections", id]) => {
-            let (mut client, auth) = handlers::require_auth(state, request)?;
-            qc::update_inspection(&mut client, &auth, id, request)
+            with_auth_client(state, request, |client, auth| {
+                qc::update_inspection(client, auth, id, request)
+            })
         }
         ("POST", ["qc-inspections", id, "reinspect"]) => {
-            let (mut client, auth) = handlers::require_auth(state, request)?;
-            qc::reinspect(&mut client, &auth, id)
+            with_auth_client(state, request, |client, auth| {
+                qc::reinspect(client, auth, id)
+            })
         }
-        _ => Err(not_found()),
+        _ => {
+            if let Some(allow) = allowed_methods(segments.as_slice()) {
+                Err(ApiError::method_not_allowed(allow))
+            } else {
+                Err(not_found())
+            }
+        }
+    }
+}
+
+fn with_auth_client<F>(state: &AppState, request: &Request, handler: F) -> Result<Response, ApiError>
+where
+    F: FnOnce(&mut postgres::Client, &crate::auth::AuthContext) -> Result<Response, ApiError>,
+{
+    let (mut pooled, auth) = handlers::require_auth(state, request)?;
+    let client = pooled
+        .client_mut()
+        .map_err(|err| ApiError::internal(format!("pool: {err}")))?;
+    handler(client, &auth)
+}
+
+fn allowed_methods(segments: &[&str]) -> Option<&'static str> {
+    match segments {
+        ["health"] | ["store-categories"] | ["auth", "me"] | ["dashboard"] | ["inventory"] => {
+            Some("GET")
+        }
+        ["auth", "register"] | ["auth", "login"] | ["auth", "logout"] => Some("POST"),
+        ["products"] | ["orders"] | ["qc-sops"] | ["qc-inspections"] => Some("GET, POST"),
+        ["products", _] | ["orders", _] | ["qc-sops", _] | ["qc-inspections", _] => {
+            Some("GET, PATCH")
+        }
+        ["inventory", _, "movements"] => Some("GET, POST"),
+        ["qc-inspections", _, "reinspect"] => Some("POST"),
+        _ => None,
     }
 }

@@ -1,4 +1,4 @@
-//! Error envelope API sesuai `docs/api.md`.
+//! Error envelope API sesuai `docs/api.md` dan pemetaan terpusat dari DomainError.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -6,6 +6,8 @@ use std::fmt;
 use serde_json::{Map, Value, json};
 
 use crate::api::http::Response;
+use crate::domain::DomainError;
+use crate::logging;
 
 pub const DEFAULT_VALIDATION_MESSAGE: &str = "Data yang dikirim belum valid.";
 
@@ -16,6 +18,7 @@ pub struct ApiError {
     message: String,
     fields: Option<BTreeMap<String, String>>,
     log_detail: Option<String>,
+    headers: Vec<(String, String)>,
 }
 
 impl ApiError {
@@ -26,6 +29,7 @@ impl ApiError {
             message: message.into(),
             fields: None,
             log_detail: None,
+            headers: Vec::new(),
         }
     }
 
@@ -61,6 +65,16 @@ impl ApiError {
         Self::new(404, "NOT_FOUND", message)
     }
 
+    pub fn method_not_allowed(allowed: &str) -> Self {
+        let mut error = Self::new(
+            405,
+            "METHOD_NOT_ALLOWED",
+            "Method tidak diizinkan untuk endpoint ini.",
+        );
+        error.headers.push(("Allow".to_owned(), allowed.to_owned()));
+        error
+    }
+
     pub fn conflict(message: impl Into<String>) -> Self {
         Self::new(409, "CONFLICT", message)
     }
@@ -85,6 +99,19 @@ impl ApiError {
         )
     }
 
+    pub fn rate_limited(retry_after_secs: u64) -> Self {
+        let mut error = Self::new(
+            429,
+            "RATE_LIMITED",
+            "Terlalu banyak percobaan. Coba lagi beberapa saat lagi.",
+        );
+        error.headers.push((
+            "Retry-After".to_owned(),
+            retry_after_secs.max(1).to_string(),
+        ));
+        error
+    }
+
     pub fn internal(detail: impl Into<String>) -> Self {
         Self {
             status: 500,
@@ -92,11 +119,12 @@ impl ApiError {
             message: "Terjadi kesalahan pada server.".to_owned(),
             fields: None,
             log_detail: Some(detail.into()),
+            headers: Vec::new(),
         }
     }
 
-    pub fn db(err: postgres::Error) -> Self {
-        Self::internal(format!("database error: {err}"))
+    pub fn service_unavailable(message: impl Into<String>) -> Self {
+        Self::new(503, "SERVICE_UNAVAILABLE", message)
     }
 
     pub fn status(&self) -> u16 {
@@ -105,7 +133,7 @@ impl ApiError {
 
     pub fn to_response(&self) -> Response {
         if let Some(detail) = &self.log_detail {
-            eprintln!("[error] {detail}");
+            logging::error("api", detail);
         }
         let mut error = Map::new();
         error.insert("code".to_owned(), Value::String(self.code.to_owned()));
@@ -117,7 +145,11 @@ impl ApiError {
                 .collect();
             error.insert("fields".to_owned(), Value::Object(map));
         }
-        Response::json(self.status, json!({ "error": Value::Object(error) }))
+        let mut response = Response::json(self.status, json!({ "error": Value::Object(error) }));
+        for (name, value) in &self.headers {
+            response = response.with_header(name, value);
+        }
+        response
     }
 }
 
@@ -129,10 +161,30 @@ impl fmt::Display for ApiError {
 
 impl std::error::Error for ApiError {}
 
+impl From<DomainError> for ApiError {
+    fn from(err: DomainError) -> Self {
+        match err {
+            DomainError::Validation {
+                field: Some(field),
+                message,
+            } => Self::validation_field(&field, message),
+            DomainError::Validation {
+                field: None,
+                message,
+            } => Self::validation(message),
+            DomainError::Unauthenticated(message) => Self::unauthenticated(message),
+            DomainError::InvalidCredentials => Self::invalid_credentials(),
+            DomainError::Forbidden(message) => Self::forbidden(message),
+            DomainError::NotFound(message) => Self::not_found(message),
+            DomainError::Conflict(message) => Self::conflict(message),
+            DomainError::InvalidTransition(message) => Self::invalid_transition(message),
+            DomainError::InsufficientStock(message) => Self::insufficient_stock(message),
+            DomainError::Internal(detail) => Self::internal(detail),
+        }
+    }
+}
+
 /// `true` bila error PostgreSQL adalah pelanggaran constraint UNIQUE.
 pub fn is_unique_violation(err: &postgres::Error) -> bool {
-    matches!(
-        err.code(),
-        Some(code) if *code == postgres::error::SqlState::UNIQUE_VIOLATION
-    )
+    crate::domain::repository::is_unique_violation(err)
 }

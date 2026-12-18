@@ -1,10 +1,13 @@
 //! Util parsing/penulisan HTTP minimal di atas `std::net` (tanpa framework).
 
 use std::collections::HashMap;
+use std::fmt;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
 
+use serde::Deserialize;
+use serde::de::{self, MapAccess, Visitor};
 use serde_json::{Map, Value};
 
 use crate::api::error::ApiError;
@@ -28,6 +31,37 @@ pub struct Request {
     pub query: Vec<(String, String)>,
     pub headers: HashMap<String, String>,
     pub body: Vec<u8>,
+    pub client_ip: Option<String>,
+}
+
+struct UniqueJsonObject(Map<String, Value>);
+
+impl<'de> Deserialize<'de> for UniqueJsonObject {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct UniqueObjectVisitor;
+
+        impl<'de> Visitor<'de> for UniqueObjectVisitor {
+            type Value = UniqueJsonObject;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("objek JSON tanpa key duplikat")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut access: A) -> Result<Self::Value, A::Error> {
+                let mut map = Map::new();
+                while let Some(key) = access.next_key::<String>()? {
+                    if map.contains_key(&key) {
+                        return Err(de::Error::custom("key-duplikat"));
+                    }
+                    let value = access.next_value::<Value>()?;
+                    map.insert(key, value);
+                }
+                Ok(UniqueJsonObject(map))
+            }
+        }
+
+        deserializer.deserialize_map(UniqueObjectVisitor)
+    }
 }
 
 impl Request {
@@ -42,14 +76,30 @@ impl Request {
             .map(|(_, value)| value.as_str())
     }
 
-    /// Parse body sebagai objek JSON; error envelope `VALIDATION_ERROR`.
+    /// Parse body sebagai objek JSON; key duplikat ditolak.
     pub fn json_object(&self) -> Result<Map<String, Value>, ApiError> {
-        let value: Value = serde_json::from_slice(&self.body)
-            .map_err(|_| ApiError::validation("Body harus berupa JSON yang valid."))?;
-        match value {
-            Value::Object(map) => Ok(map),
-            _ => Err(ApiError::validation("Body harus berupa objek JSON.")),
+        let first = self
+            .body
+            .iter()
+            .find(|byte| !byte.is_ascii_whitespace())
+            .copied();
+        if first != Some(b'{') {
+            return Err(ApiError::validation(
+                if first == Some(b'[') {
+                    "Body harus berupa objek JSON."
+                } else {
+                    "Body harus berupa JSON yang valid."
+                },
+            ));
         }
+        let parsed: UniqueJsonObject = serde_json::from_slice(&self.body).map_err(|err| {
+            if err.to_string().contains("key-duplikat") {
+                ApiError::validation("Body JSON tidak boleh memiliki key duplikat.")
+            } else {
+                ApiError::validation("Body harus berupa JSON yang valid.")
+            }
+        })?;
+        Ok(parsed.0)
     }
 }
 
@@ -62,17 +112,25 @@ pub struct Response {
 
 impl Response {
     pub fn json<T: serde::Serialize>(status: u16, value: T) -> Self {
-        let body = serde_json::to_vec(&value).unwrap_or_else(|_| {
-            b"{\"error\":{\"code\":\"INTERNAL_ERROR\",\"message\":\"Terjadi kesalahan pada server.\"}}"
-                .to_vec()
-        });
-        Self {
-            status,
-            headers: vec![(
-                "Content-Type".to_owned(),
-                "application/json; charset=utf-8".to_owned(),
-            )],
-            body,
+        match serde_json::to_vec(&value) {
+            Ok(body) => Self {
+                status,
+                headers: vec![(
+                    "Content-Type".to_owned(),
+                    "application/json; charset=utf-8".to_owned(),
+                )],
+                body,
+            },
+            // Serialisasi response gagal tidak boleh mengirim status sukses dengan body error.
+            Err(_) => Self {
+                status: 500,
+                headers: vec![(
+                    "Content-Type".to_owned(),
+                    "application/json; charset=utf-8".to_owned(),
+                )],
+                body: b"{\"error\":{\"code\":\"INTERNAL_ERROR\",\"message\":\"Terjadi kesalahan pada server.\"}}"
+                    .to_vec(),
+            },
         }
     }
 
@@ -153,6 +211,7 @@ pub fn read_head(reader: &mut BufReader<TcpStream>) -> Result<Option<RequestHead
 pub fn read_body(
     reader: &mut BufReader<TcpStream>,
     head: RequestHead,
+    client_ip: Option<String>,
 ) -> Result<Request, ApiError> {
     if let Some(encoding) = head.headers.get("transfer-encoding")
         && !encoding.eq_ignore_ascii_case("identity")
@@ -199,6 +258,7 @@ pub fn read_body(
         query,
         headers: head.headers,
         body,
+        client_ip,
     })
 }
 
@@ -315,6 +375,9 @@ pub fn write_response(
         head.push_str(&format!("Access-Control-Allow-Origin: {origin}\r\n"));
         head.push_str("Vary: Origin\r\n");
     }
+    head.push_str("X-Content-Type-Options: nosniff\r\n");
+    head.push_str("X-Frame-Options: DENY\r\n");
+    head.push_str("Referrer-Policy: no-referrer\r\n");
     head.push_str("Connection: close\r\n");
     head.push_str(&format!("Content-Length: {}\r\n", response.body.len()));
     head.push_str("\r\n");
@@ -335,10 +398,12 @@ pub fn reason_phrase(status: u16) -> &'static str {
         401 => "Unauthorized",
         403 => "Forbidden",
         404 => "Not Found",
+        405 => "Method Not Allowed",
         409 => "Conflict",
         413 => "Payload Too Large",
         415 => "Unsupported Media Type",
         422 => "Unprocessable Entity",
+        429 => "Too Many Requests",
         500 => "Internal Server Error",
         503 => "Service Unavailable",
         _ => "Unknown",
