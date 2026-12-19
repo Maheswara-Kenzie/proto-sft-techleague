@@ -11,11 +11,10 @@ import {
   Wallet,
 } from "lucide-react";
 import {
+  Area,
+  AreaChart,
   CartesianGrid,
   Cell,
-  Legend,
-  Line,
-  LineChart,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -33,6 +32,7 @@ import {
   type InventoryGroup,
   type Period,
 } from "../data/mockBusinessData";
+import AssistantWidget from "../components/AssistantWidget";
 import s from "./BusinessPages.module.css";
 
 const rupiah = (value: number) =>
@@ -54,27 +54,21 @@ function PageHeading({ title, description }: { title: ReactNode; description: st
   );
 }
 
-function Metric({
-  label,
-  value,
-  note,
-  className = "",
-  children,
-}: {
+function Metric({ label, value, note, icon, positive = false }: {
   label: string;
   value: string;
   note: string;
-  className?: string;
-  children?: ReactNode;
+  icon: ReactNode;
+  positive?: boolean;
 }) {
   return (
-    <article className={`${s.metric} ${className}`}>
-      <div className={s.metricTop}>
+    <article className={s.dashboardMetric}>
+      <div className={s.dashboardMetricTop}>
         <span>{label}</span>
-        {children}
+        <span className={s.dashboardMetricIcon}>{icon}</span>
       </div>
-      <strong>{value}</strong>
-      <p>{note}</p>
+      <strong className={s.dashboardMetricValue}>{value}</strong>
+      <p className={positive ? s.dashboardMetricPositive : ""}>{note}</p>
     </article>
   );
 }
@@ -87,90 +81,124 @@ function LoadingRows({ count = 4 }: { count?: number }) {
   );
 }
 
-export function DashboardPage() {
+export function DashboardPage({ themeControl }: { themeControl?: ReactNode }) {
   const [period, setPeriod] = useState<Period>("bulanan");
+  const [showTransactionInfo, setShowTransactionInfo] = useState(false);
+  const transactionDialog = useRef<HTMLDialogElement>(null);
   const selectedData = comparisonData[period];
+
+  useEffect(() => {
+    const dialog = transactionDialog.current;
+    if (!dialog) return;
+    if (showTransactionInfo && !dialog.open) dialog.showModal();
+    if (!showTransactionInfo && dialog.open) dialog.close();
+  }, [showTransactionInfo]);
 
   return (
     <>
-      <PageHeading
-        title={
-          <>
-            <span className="inline-block animate-[dashboard-fade-in_350ms_ease-out_0ms_both]">Halo</span>{" "}
-            <span className="inline-block animate-[dashboard-fade-in_350ms_ease-out_45ms_both]"><i className="serif">Mey</i>!</span>{" "}
-            <span className="inline-block animate-[dashboard-fade-in_350ms_ease-out_90ms_both]">Begini</span>{" "}
-            <span className="inline-block animate-[dashboard-fade-in_350ms_ease-out_135ms_both]">kondisi</span>{" "}
-            <span className="inline-block animate-[dashboard-fade-in_350ms_ease-out_180ms_both]">tokomu</span>
-          </>
-        }
-        description="Ringkasan pemasukan, biaya, dan transaksi memakai data contoh Juni 2026."
-      />
-      <section className={s.metricGrid} aria-label="Ringkasan keuangan">
-        <Metric label="Income" value={rupiah(dashboardTotals.income)} note="Total pemasukan pada periode contoh." className={`${s.incomeMetric} animate-[dashboard-fade-in_250ms_ease-out_80ms_both]`}>
-          <span className={`${s.metricIcon} ${s.metricIconIncome}`}>
-            <Wallet size={19} aria-hidden="true" />
-          </span>
-        </Metric>
-        <Metric label="Outcome" value={rupiah(dashboardTotals.fixedExpense + dashboardTotals.variableExpense)} note={`Pengeluaran tetap: ${rupiah(dashboardTotals.fixedExpense)}. Tidak tetap: ${rupiah(dashboardTotals.variableExpense)}.`} className={`${s.outcomeMetric} animate-[dashboard-fade-in_250ms_ease-out_140ms_both]`}>
-          <span className={`${s.metricIcon} ${s.metricIconOutcome}`}>
-            <CreditCard size={19} aria-hidden="true" />
-          </span>
-        </Metric>
-        <Metric label="Laba" value={rupiah(dashboardTotals.netProfit)} note={`Margin bersih ${new Intl.NumberFormat("id-ID").format(dashboardTotals.profitMargin)}% dari pemasukan.`} className={`${s.profitMetric} animate-[dashboard-fade-in_250ms_ease-out_200ms_both]`}>
-          <span className={`${s.metricIcon} ${s.metricIconNeutral}`}>
-            <Wallet size={19} aria-hidden="true" />
-          </span>
-        </Metric>
-        <Metric label="Arus keuangan" value={rupiah(dashboardTotals.cashFlow)} note="Arus kas bersih positif pada periode contoh." className={`${s.cashMetric} animate-[dashboard-fade-in_250ms_ease-out_260ms_both]`}>
-          <span className={`${s.metricIcon} ${s.metricIconNeutral}`}>
-            <ChartNoAxesColumn size={19} aria-hidden="true" />
-          </span>
-        </Metric>
+      <header className={s.dashboardHeader}>
+        <div className={s.dashboardHeadingCopy}>
+          <p className={s.kicker}>RINGKASAN USAHA</p>
+          <h1>Halo <i className="serif">Mey!</i> Begini kondisi tokomu</h1>
+          <p className={s.description}>Ringkasan pemasukan, biaya, dan transaksi memakai data contoh Juni 2026.</p>
+        </div>
+        <div className={s.dashboardHeaderActions}>
+          <button type="button" className={s.recordTransactionButton} onClick={() => setShowTransactionInfo(true)}>
+            + Catat Transaksi
+          </button>
+          {themeControl}
+        </div>
+      </header>
+
+      <section className={s.dashboardTopGrid} aria-label="Ringkasan keuangan">
+        <article className={s.assetCard}>
+          <header>
+            <strong>Total Aset</strong>
+            <button type="button" onClick={() => setShowTransactionInfo(true)}>+ Catat</button>
+          </header>
+          <div className={s.assetValueLine}>
+            <strong>{rupiah(dashboardTotals.netProfit)}</strong>
+            <span><ArrowRight size={13} aria-hidden="true" /> +15,8%</span>
+          </div>
+          <p>Margin bersih {new Intl.NumberFormat("id-ID").format(dashboardTotals.profitMargin)}%</p>
+          <small>Updated just now</small>
+        </article>
+
+        <div className={s.dashboardMetricGrid}>
+          <Metric label="Income" value={rupiah(dashboardTotals.income)} note="Bulan ini" icon={<Wallet size={15} aria-hidden="true" />} />
+          <Metric label="Outcome" value={rupiah(dashboardTotals.fixedExpense + dashboardTotals.variableExpense)} note="Tetap 3,2jt • Var 4,6jt" icon={<CreditCard size={15} aria-hidden="true" />} />
+          <Metric label="Laba" value={rupiah(dashboardTotals.netProfit)} note={`Margin ${new Intl.NumberFormat("id-ID").format(dashboardTotals.profitMargin)}%`} icon={<Wallet size={15} aria-hidden="true" />} />
+          <Metric label="Arus keuangan" value={rupiah(dashboardTotals.cashFlow)} note="Positif" icon={<ChartNoAxesColumn size={15} aria-hidden="true" />} positive />
+          <Metric label="Target Bulanan" value={`${dashboardTotals.monthlyTargetProgress}%`} note={`Target ${(dashboardTotals.monthlyTarget / 1_000_000).toLocaleString("id-ID")}jt`} icon={<CircleAlert size={15} aria-hidden="true" />} />
+          <Metric label="Transaksi Selesai" value={`${dashboardTotals.completedOrders} Pesanan`} note={`Avg Rp ${(dashboardTotals.averageOrderValue / 1_000).toLocaleString("id-ID")}rb`} icon={<ClipboardCheck size={15} aria-hidden="true" />} />
+        </div>
       </section>
 
       <section className={s.dashboardGrid} aria-label="Grafik dan transaksi">
-        <article className={`${s.panel} ${s.chartPanel} animate-[dashboard-fade-in_180ms_ease-out_300ms_both]`}>
-          <header className={s.panelHeading}>
+        <article className={`${s.panel} ${s.salesPanel}`}>
+          <header className={s.salesHeader}>
             <div>
-              <h2>Income dibanding Outcome</h2>
+              <h2>Performance Penjualan</h2>
               <p>Bagaimana pemasukan dan pengeluaran bergerak?</p>
             </div>
-            <label className={s.filterLabel}>
-              <span>Periode</span>
-              <select value={period} onChange={(event) => setPeriod(event.target.value as Period)}>
-                <option value="harian">Harian</option>
-                <option value="mingguan">Mingguan</option>
-                <option value="bulanan">Bulanan</option>
-              </select>
-            </label>
+            <div className={s.periodTabs} role="group" aria-label="Periode grafik">
+              {([
+                ["harian", "Harian"],
+                ["mingguan", "Mingguan"],
+                ["bulanan", "Bulanan"],
+                ["tahunan", "Tahunan"],
+                ["semua", "Semua"],
+              ] as const).map(([value, label]) => (
+                <button key={value} type="button" aria-pressed={period === value} onClick={() => setPeriod(value)}>{label}</button>
+              ))}
+            </div>
           </header>
-          <div className={s.lineChart}>
+          <div className={s.chartLegend}>
+            <span><i className={s.incomeLegend} />Income</span>
+            <span><i className={s.outcomeLegend} />Outcome</span>
+          </div>
+          <div className={s.salesChart}>
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={selectedData} margin={{ top: 10, right: 12, bottom: 4, left: 2 }}>
+              <AreaChart data={selectedData} margin={{ top: 10, right: 8, bottom: 0, left: 0 }}>
+                <defs>
+                  <linearGradient id="incomeFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="var(--chart-income)" stopOpacity={0.22} />
+                    <stop offset="100%" stopColor="var(--chart-income)" stopOpacity={0} />
+                  </linearGradient>
+                  <linearGradient id="outcomeFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="var(--chart-outcome)" stopOpacity={0.16} />
+                    <stop offset="100%" stopColor="var(--chart-outcome)" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
                 <CartesianGrid stroke="var(--border)" vertical={false} />
-                <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "var(--text-muted)", fontSize: 12 }} />
+                <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "var(--text-muted)", fontSize: 11 }} />
                 <YAxis
-                  width={55}
+                  width={36}
+                  ticks={[0, 4_000_000, 7_000_000, 11_000_000, 14_000_000]}
+                  domain={[0, 14_000_000]}
                   tickLine={false}
                   axisLine={false}
                   tick={{ fill: "var(--text-muted)", fontSize: 11 }}
-                  tickFormatter={(value: number) => `${Math.round(value / 1_000_000)} jt`}
+                  tickFormatter={(value: number) => `${value === 0 ? 0 : value / 1_000_000} jt`}
                 />
-                <Tooltip formatter={(value) => rupiah(Number(value))} contentStyle={{ borderRadius: 8, borderColor: "var(--border)", background: "var(--bg-surface)", color: "var(--text)" }} />
-                <Legend verticalAlign="top" height={32} wrapperStyle={{ color: "var(--text)" }} />
-                <Line type="monotone" dataKey="income" name="Income" stroke="var(--chart-income)" strokeWidth={3} dot={{ r: 3 }} activeDot={{ r: 5 }} />
-                <Line type="monotone" dataKey="outcome" name="Outcome" stroke="var(--chart-outcome)" strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
-              </LineChart>
+                <Tooltip
+                  content={({ active, payload, label }) => active && payload?.length ? (
+                    <div className={s.salesTooltip}>{rupiah(Number(payload[0].value))} - {label}</div>
+                  ) : null}
+                />
+                <Area type="monotone" dataKey="income" name="Income" stroke="var(--chart-income)" strokeWidth={2.5} fill="url(#incomeFill)" dot={{ r: 3, fill: "var(--chart-income)", stroke: "white", strokeWidth: 1 }} activeDot={{ r: 4 }} />
+                <Area type="monotone" dataKey="outcome" name="Outcome" stroke="var(--chart-outcome)" strokeWidth={2.5} fill="url(#outcomeFill)" dot={{ r: 3, fill: "var(--chart-outcome)", stroke: "white", strokeWidth: 1 }} activeDot={{ r: 4 }} />
+              </AreaChart>
             </ResponsiveContainer>
           </div>
-          <div className={s.expenseBreakdown}>
+          <footer className={s.expenseBreakdown}>
             <span>Pengeluaran tetap <strong>{rupiah(dashboardTotals.fixedExpense)}</strong></span>
             <span>Pengeluaran tidak tetap <strong>{rupiah(dashboardTotals.variableExpense)}</strong></span>
-          </div>
+          </footer>
         </article>
 
         <div className={s.dashboardSide}>
-          <article className={`${s.panel} ${s.mixPanel} animate-[dashboard-fade-in_180ms_ease-out_360ms_both]`}>
+          <article className={`${s.panel} ${s.mixPanel}`}>
             <header className={s.panelHeading}>
               <div>
                 <h2>Komposisi keuangan</h2>
@@ -187,7 +215,7 @@ export function DashboardPage() {
                     <Tooltip formatter={(value) => rupiah(Number(value))} />
                   </PieChart>
                 </ResponsiveContainer>
-                <div className={s.donutLabel}><strong>{rupiah(dashboardTotals.netProfit)}</strong><span>Laba bersih</span></div>
+                <div className={s.donutLabel}><strong>{rupiah(profitMix[0].value)}</strong><span>Laba bersih</span></div>
               </div>
               <ul className={s.legendList}>
                 {profitMix.map((entry) => (
@@ -201,18 +229,18 @@ export function DashboardPage() {
             </div>
           </article>
 
-          <article className={`${s.panel} ${s.transactionsPanel} animate-[dashboard-fade-in_180ms_ease-out_420ms_both]`}>
+          <article className={`${s.panel} ${s.transactionsPanel}`} id="dashboard-transactions">
             <header className={s.panelHeading}>
               <div>
                 <h2>Transaksi terbaru</h2>
                 <p>Catatan transaksi contoh.</p>
               </div>
             </header>
-            <ul className={s.transactionList}>
+            <ul className={s.transactionList} id="dashboard-transactions-list">
               {latestTransactions.map((transaction) => (
                 <li key={transaction.id}>
                   <span className={`${s.transactionIcon} ${transaction.type === "masuk" ? s.incoming : s.outgoing}`} aria-hidden="true">
-                    {transaction.type === "masuk" ? <ArrowRight size={17} /> : <ArrowLeft size={17} />}
+                    {transaction.type === "masuk" ? <ArrowRight size={15} /> : <ArrowLeft size={15} />}
                   </span>
                   <span className={s.transactionDetails}>
                     <strong>{transaction.description}</strong>
@@ -224,9 +252,19 @@ export function DashboardPage() {
                 </li>
               ))}
             </ul>
+            <a className={s.allTransactionsLink} href="#dashboard-transactions-list">Lihat Semua Transaksi <ArrowRight size={14} aria-hidden="true" /></a>
           </article>
         </div>
       </section>
+
+      <AssistantWidget />
+
+      <dialog ref={transactionDialog} className={s.transactionInfoDialog} onClose={() => setShowTransactionInfo(false)}>
+        <button type="button" className={s.dialogClose} aria-label="Tutup" onClick={() => setShowTransactionInfo(false)}>×</button>
+        <h2>Catat transaksi</h2>
+        <p>Dashboard ini masih memakai data contoh Juni 2026. Pencatatan transaksi belum tersambung.</p>
+        <button type="button" className={s.dialogConfirm} onClick={() => setShowTransactionInfo(false)}>Mengerti</button>
+      </dialog>
     </>
   );
 }

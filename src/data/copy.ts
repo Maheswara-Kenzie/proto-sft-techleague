@@ -3,12 +3,12 @@ export const APP_SUFFIX = ".namanya";
 
 export const authCopy = {
   pitch: "Urus toko,",
-  accent: "repot.",
-  description: "Kelola barang, pantau stok, dan selesaikan pekerjaan toko dalam satu aplikasi.",
+  accent: "ribet.",
+  description: "Kelola barang, pantau stok, dan selesaikan pekerjaan toko anda dalam satu software.",
   features: [
-    ["Inspeksi QC terarah", "SOP dan daftar periksa pemeriksaan tercatat."],
-    ["Stok mudah dipantau", "Periksa persediaan dan permintaan produk."],
-    ["AI Agent Support", "Bandingkan skenario sebelum mengambil keputusan."],
+    ["QC yang terstruktur", "SOP & checklist pemeriksaan terekam otomatis."],
+    ["Stok selalu terpantau", "Peringatan otomatis sebelum stok habis."],
+    ["AI Assisted, kamu yang putuskan", "Asisten cerdas, pembantu keinginanmu."],
   ],
   login: "Selamat datang",
   loginAccent: "kembali",

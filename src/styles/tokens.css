@@ -1,2 +1,75 @@
-:root{--bg-page:#EEF2D8;--bg-surface:#fff;--bg-field:#F6F8EA;--lime:#D9EC9B;--olive:#C3D48B;--ink:#141414;--border:#DCE3C0;--pastel-lime:#D9EC9B;--pastel-blue:#CFE4E4;--pastel-pink:#FADAD5;--pastel-soft:#E2EAC0;--panel-dark:#1C2413;--text:#141414;--text-muted:#4B5538;--text-placeholder:#5E674B;--text-error:#8C2A1A;--bg-error:#FCE6E1;--border-error:#EFB8AE;--on-dark:#EEF2D8;--on-dark-muted:#C9D1B4;--font-sans:"DM Sans",system-ui,sans-serif;--font-serif:"Instrument Serif","Times New Roman",serif;color-scheme:light}[data-theme=dark]{--bg-page:#0F172A;--bg-surface:#1E293B;--bg-field:#334155;--lime:#A3C982;--olive:#8CA878;--ink:#0B1120;--border:#475569;--pastel-lime:#19352E;--pastel-blue:#1E3447;--pastel-pink:#402D35;--pastel-soft:#303748;--panel-dark:#111827;--text:#F1F5F9;--text-muted:#C2CDD8;--text-placeholder:#AEBCCA;--text-error:#FFB4AB;--bg-error:#3B2730;--border-error:#935563;--on-dark:#F1F5F9;--on-dark-muted:#C2CDD8;color-scheme:dark}
-:root{--chart-income:#526D27;--chart-outcome:#71877D;--chart-profit:#526D27;--chart-fixed:#866E2F;--chart-variable:#3F6660}[data-theme=dark]{--chart-income:#86CFA0;--chart-outcome:#F08A81;--chart-profit:#5CC8B5;--chart-fixed:#E6B86A;--chart-variable:#8BB9E8}
+:root {
+  --bg-page: #ECE3D4;
+  --bg-surface: #FFFFFF;
+  --bg-field: #F8F6F2;
+  --accent: #1659E8;
+  --accent-hover: #1048C3;
+  --accent-readable: #1659E8;
+  --accent-tint: #EAF1FF;
+  --success: #176B38;
+  --warning: #9A5A00;
+  --bg-success: #E8F4EA;
+  --bg-warning: #FFF3D6;
+  --lime: var(--accent);
+  --olive: #AEC5F4;
+  --ink: #12233E;
+  --border: #DED8CF;
+  --pastel-lime: var(--accent-tint);
+  --pastel-blue: #E8EEF6;
+  --pastel-pink: #FCEBE8;
+  --pastel-soft: #F3EFE8;
+  --panel-dark: #12233E;
+  --text: #212121;
+  --text-muted: #616161;
+  --text-placeholder: #6B6B6B;
+  --text-error: #B42318;
+  --bg-error: #FDE8E7;
+  --border-error: #F2B8B5;
+  --on-dark: #FFFFFF;
+  --on-dark-muted: #D0D9E7;
+  --chart-income: var(--success);
+  --chart-outcome: #526B89;
+  --chart-profit: var(--success);
+  --chart-fixed: var(--warning);
+  --chart-variable: var(--text-error);
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-serif: "Instrument Serif", "Times New Roman", serif;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg-page: #0E1728;
+  --bg-surface: #15243A;
+  --bg-field: #1B2C45;
+  --accent: #1659E8;
+  --accent-hover: #0F47C1;
+  --accent-readable: #9BB8F7;
+  --accent-tint: #223858;
+  --success: #73D38B;
+  --warning: #F4BE59;
+  --bg-success: #193927;
+  --bg-warning: #453817;
+  --lime: var(--accent);
+  --olive: #5578B5;
+  --ink: #DDE6F4;
+  --border: #35465D;
+  --pastel-lime: var(--accent-tint);
+  --pastel-blue: #25354A;
+  --pastel-pink: #472C34;
+  --pastel-soft: #283447;
+  --panel-dark: #12233E;
+  --text: #F4F6FA;
+  --text-muted: #B8C3D3;
+  --text-placeholder: #AEBACD;
+  --text-error: #FF9B91;
+  --bg-error: #47272D;
+  --border-error: #8F4750;
+  --on-dark: #FFFFFF;
+  --on-dark-muted: #D0D9E7;
+  --chart-income: var(--success);
+  --chart-outcome: #A9BCD5;
+  --chart-profit: var(--success);
+  --chart-fixed: var(--warning);
+  --chart-variable: var(--text-error);
+  color-scheme: dark;
+}

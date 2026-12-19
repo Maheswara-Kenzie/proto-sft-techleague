@@ -105,8 +105,8 @@
 }
 
 .incomeMetric {
-  border-color: #9baa70;
-  background: var(--pastel-lime);
+  border-color: var(--border);
+  background: var(--bg-surface);
 }
 
 .outcomeMetric {
@@ -114,11 +114,11 @@
 }
 
 .profitMetric {
-  background: var(--pastel-blue);
+  background: var(--bg-surface);
 }
 
 .cashMetric {
-  background: var(--pastel-soft);
+  background: var(--bg-surface);
 }
 
 .dashboardGrid {
@@ -315,7 +315,7 @@
 }
 
 .incoming {
-  color: #35521b;
+  color: var(--chart-income);
 }
 
 .outgoing {
@@ -346,7 +346,7 @@
 }
 
 .positiveAmount {
-  color: #35521b;
+  color: var(--chart-income);
 }
 
 .negativeAmount {
@@ -420,21 +420,27 @@
 }
 
 .naik {
-  color: #31521c;
+  color: var(--chart-income);
 }
 
 .stabil {
-  color: #344f58;
+  color: var(--chart-outcome);
 }
 
 .menurun {
-  color: #7b2c20;
+  color: var(--text-error);
 }
 
-[data-theme="dark"] .naik,
-[data-theme="dark"] .stabil,
+[data-theme="dark"] .naik {
+  color: var(--chart-income);
+}
+
+[data-theme="dark"] .stabil {
+  color: var(--chart-outcome);
+}
+
 [data-theme="dark"] .menurun {
-  color: var(--text);
+  color: var(--text-error);
 }
 
 .insightSection {
@@ -445,7 +451,7 @@
   padding: 21px;
   border: 1px solid var(--border);
   border-radius: 20px;
-  background: var(--pastel-lime);
+  background: var(--bg-surface);
 }
 
 .insightIntro h2 {
@@ -469,7 +475,7 @@
 
 .insightRow {
   padding: 11px 0;
-  border-bottom: 1px solid #87936a;
+  border-bottom: 1px solid var(--border);
 }
 
 .insightTitle {
@@ -523,9 +529,9 @@
 }
 
 .inventoryTabs button[aria-pressed="true"] {
-  border: 2px solid var(--ink);
-  background: var(--lime);
-  color: var(--ink);
+  border: 2px solid var(--accent);
+  background: var(--accent);
+  color: var(--on-dark);
 }
 
 .inventoryPanel {
@@ -581,8 +587,8 @@
 
 .stockIcon.menipis,
 .recommendation.menipis {
-  color: #7b2c20;
-  background: var(--pastel-pink);
+  color: var(--chart-fixed);
+  background: var(--bg-warning);
 }
 
 .stockIcon.lambat,
@@ -593,8 +599,8 @@
 
 .stockIcon.tinggi,
 .recommendation.tinggi {
-  color: #31521c;
-  background: var(--pastel-lime);
+  color: var(--chart-income);
+  background: var(--bg-success);
 }
 
 .recommendation {
@@ -647,13 +653,13 @@
 }
 
 .scenarioNav button[aria-pressed="true"] {
-  border: 2px solid var(--ink);
-  background: var(--lime);
-  color: var(--ink);
+  border: 2px solid var(--accent);
+  background: var(--accent);
+  color: var(--on-dark);
 }
 
 .scenarioActive > small {
-  color: #303a21 !important;
+  color: inherit !important;
 }
 
 .simulatorGrid {
@@ -697,10 +703,10 @@
 .primaryButton {
   min-height: 48px;
   padding: 10px 15px;
-  border: 1px solid var(--ink);
+  border: 1px solid var(--accent);
   border-radius: 9px;
-  background: var(--ink);
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-dark);
   font-size: 13px;
   font-weight: 800;
 }
@@ -751,13 +757,13 @@
 }
 
 .actionAdd {
-  color: #31521c;
-  background: var(--pastel-lime);
+  color: var(--chart-income);
+  background: var(--bg-success);
 }
 
 .actionReduce {
-  color: #7b2c20;
-  background: var(--pastel-pink);
+  color: var(--chart-fixed);
+  background: var(--bg-warning);
 }
 
 .strategyInputs {
@@ -833,7 +839,7 @@
 }
 
 .resultPositive {
-  color: #31521c;
+  color: var(--chart-income);
 }
 
 .resultNegative {
@@ -874,7 +880,7 @@
 }
 
 .verdictPossible {
-  color: #31521c;
+  color: var(--chart-income);
 }
 
 .verdictNotPossible {
@@ -917,19 +923,19 @@
 }
 
 [data-theme="dark"] .incomeMetric {
-  background: var(--pastel-lime);
+  background: var(--bg-surface);
 }
 
 [data-theme="dark"] .outcomeMetric {
-  background: var(--pastel-pink);
+  background: var(--bg-surface);
 }
 
 [data-theme="dark"] .profitMetric {
-  background: var(--pastel-blue);
+  background: var(--bg-surface);
 }
 
 [data-theme="dark"] .cashMetric {
-  background: var(--pastel-soft);
+  background: var(--bg-surface);
 }
 
 [data-theme="dark"] .insightSection {
@@ -939,7 +945,7 @@
 }
 
 [data-theme="dark"] .insightRow {
-  border-color: #66734e;
+  border-color: var(--border);
 }
 
 [data-theme="dark"] .positiveAmount,
@@ -948,21 +954,21 @@
 [data-theme="dark"] .actionAdd,
 [data-theme="dark"] .stockIcon.tinggi,
 [data-theme="dark"] .recommendation.tinggi {
-  color: var(--text);
+  color: var(--chart-income);
 }
 
 [data-theme="dark"] .actionReduce,
 [data-theme="dark"] .stockIcon.menipis,
 [data-theme="dark"] .recommendation.menipis {
-  color: var(--text-error);
+  color: var(--chart-fixed);
 }
 
 [data-theme="dark"] .inventoryTabs button[aria-pressed="true"],
 [data-theme="dark"] .scenarioNav button[aria-pressed="true"] {
-  border: 1px solid var(--border);
-  background: var(--bg-field);
-  box-shadow: inset 3px 0 0 var(--lime);
-  color: var(--text);
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent-hover);
+  color: var(--on-dark);
 }
 
 @media (max-width: 1220px) {
@@ -1316,4 +1322,583 @@
   .loadingBlock {
     animation: none;
   }
+}
+
+.dashboardHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 18px;
+  margin: 0 0 14px;
+}
+
+.dashboardHeadingCopy {
+  min-width: 0;
+  flex: 1;
+}
+
+.dashboardHeadingCopy h1 {
+  margin: 4px 0 5px;
+  font-size: clamp(24px, 2.2vw, 32px);
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+}
+
+.dashboardHeadingCopy .description {
+  font-size: 11px;
+}
+
+.dashboardHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.recordTransactionButton {
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.recordTransactionButton:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.dashboardTopGrid {
+  display: grid;
+  grid-template-columns: minmax(255px, 0.72fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.assetCard {
+  min-width: 0;
+  min-height: 154px;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--panel-dark);
+  color: var(--on-dark);
+}
+
+.assetCard > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.assetCard > header button {
+  min-height: 25px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 8px;
+  border: 1px solid #ffffff45;
+  border-radius: 999px;
+  background: #ffffff14;
+  color: var(--on-dark);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.assetValueLine {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: auto;
+}
+
+.assetValueLine > strong {
+  font-size: clamp(25px, 2.5vw, 34px);
+  line-height: 1;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+}
+
+.assetValueLine > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: #ffffff1f;
+  color: #d7f6df;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.assetCard > p {
+  margin: 5px 0 0;
+  color: var(--on-dark-muted);
+  font-size: 11px;
+}
+
+.assetCard > small {
+  align-self: flex-end;
+  margin-top: auto;
+  color: var(--on-dark-muted);
+  font-size: 9px;
+}
+
+.dashboardMetricGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(72px, 1fr);
+  gap: 8px;
+}
+
+.dashboardMetric {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 11px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-surface);
+}
+
+.dashboardMetricTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.dashboardMetricIcon {
+  width: 23px;
+  height: 23px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 23px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--accent);
+}
+
+.dashboardMetricValue {
+  display: block;
+  margin-top: 5px;
+  font-size: clamp(13px, 1.3vw, 18px);
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  white-space: nowrap;
+}
+
+.dashboardMetric > p {
+  margin: auto 0 0;
+  padding-top: 3px;
+  color: var(--text-muted);
+  font-size: 9px;
+  line-height: 1.2;
+}
+
+.dashboardMetric > p.dashboardMetricPositive {
+  color: var(--chart-income);
+}
+
+.dashboardGrid {
+  grid-template-columns: minmax(0, 1.75fr) minmax(290px, 0.9fr);
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.salesPanel {
+  min-height: 332px;
+  display: flex;
+  flex-direction: column;
+  padding: 13px 14px 10px;
+}
+
+.salesHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.salesHeader h2 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+.salesHeader p {
+  margin: 3px 0 0;
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.periodTabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.periodTabs button {
+  min-height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.periodTabs button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-dark);
+  font-weight: 700;
+}
+
+.chartLegend {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: 9px;
+}
+
+.chartLegend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.chartLegend i,
+.legendMark {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.incomeLegend {
+  background: var(--chart-income);
+}
+
+.outcomeLegend {
+  background: var(--chart-outcome);
+}
+
+.salesChart {
+  width: 100%;
+  height: 230px;
+  flex: 0 0 230px;
+  margin-top: 1px;
+}
+
+.salesTooltip {
+  padding: 8px 11px;
+  border: 1px solid #29364e;
+  border-radius: 7px;
+  background: #101a2d;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.salesPanel .expenseBreakdown {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 2px;
+  padding-top: 9px;
+  font-size: 9px;
+}
+
+.salesPanel .expenseBreakdown > span:last-child {
+  text-align: right;
+}
+
+.dashboardSide {
+  grid-template-rows: auto 1fr;
+  gap: 9px;
+  min-height: 332px;
+}
+
+.mixPanel {
+  padding: 11px 13px 8px;
+}
+
+.mixPanel .panelHeading h2,
+.transactionsPanel .panelHeading h2 {
+  font-size: 13px;
+}
+
+.mixPanel .panelHeading p,
+.transactionsPanel .panelHeading p {
+  margin-top: 2px;
+  font-size: 9px;
+}
+
+.mixPanel .donutWrap {
+  grid-template-columns: minmax(105px, 0.85fr) minmax(0, 1.15fr);
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.mixPanel .donutChart {
+  height: 128px;
+}
+
+.mixPanel .donutLabel strong {
+  font-size: 11px;
+}
+
+.mixPanel .donutLabel span {
+  font-size: 9px;
+}
+
+.mixPanel .legendList {
+  gap: 5px;
+}
+
+.mixPanel .legendList li {
+  grid-template-columns: 7px minmax(0, 1fr);
+  gap: 1px 5px;
+  font-size: 8px;
+  line-height: 1.2;
+}
+
+.mixPanel .legendList li strong {
+  font-size: 9px;
+}
+
+.transactionsPanel {
+  padding: 11px 13px 8px;
+}
+
+.transactionsPanel .transactionList {
+  margin-top: 6px;
+}
+
+.transactionsPanel .transactionList li {
+  gap: 6px;
+  padding: 5px 0;
+}
+
+.transactionsPanel .transactionIcon {
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: var(--bg-field);
+}
+
+.transactionsPanel .transactionDetails {
+  gap: 1px;
+}
+
+.transactionsPanel .transactionDetails strong {
+  font-size: 9px;
+}
+
+.transactionsPanel .transactionDetails small {
+  font-size: 8px;
+}
+
+.transactionsPanel .transactionList li > strong {
+  font-size: 8px;
+}
+
+.allTransactionsLink {
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 4px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 9px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.allTransactionsLink:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.transactionInfoDialog {
+  width: min(420px, calc(100vw - 32px));
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--bg-surface);
+  color: var(--text);
+  box-shadow: 0 16px 48px #12233e35;
+}
+
+.transactionInfoDialog::backdrop {
+  background: #12233e80;
+}
+
+.transactionInfoDialog h2 {
+  margin: 0 32px 8px 0;
+  font-size: 20px;
+}
+
+.transactionInfoDialog p {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.dialogClose {
+  position: absolute;
+  top: 13px;
+  right: 13px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 23px;
+  cursor: pointer;
+}
+
+.dialogConfirm {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-dark);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@media (max-width: 1220px) {
+  .dashboardTopGrid {
+    grid-template-columns: minmax(230px, 0.72fr) minmax(0, 1fr);
+  }
+
+  .dashboardMetricGrid {
+    gap: 6px;
+  }
+
+  .dashboardMetric {
+    padding: 8px;
+  }
+
+  .dashboardMetricValue {
+    font-size: clamp(12px, 1.2vw, 16px);
+  }
+
+  .dashboardGrid {
+    grid-template-columns: minmax(0, 1.6fr) minmax(270px, 0.9fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .dashboardHeader {
+    align-items: center;
+  }
+
+  .dashboardHeaderActions {
+    gap: 6px;
+  }
+
+  .dashboardTopGrid,
+  .dashboardGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .assetCard {
+    min-height: 145px;
+  }
+
+  .dashboardMetricGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .salesPanel,
+  .dashboardSide {
+    min-height: 0;
+  }
+
+  .salesChart {
+    min-height: 230px;
+  }
+
+  .dashboardSide {
+    grid-template-rows: auto auto;
+  }
+}
+
+@media (max-width: 560px) {
+  .dashboardHeader {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .dashboardHeadingCopy h1 {
+    font-size: 26px;
+  }
+
+  .dashboardHeaderActions {
+    align-self: flex-end;
+  }
+
+  .dashboardMetricGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboardMetric {
+    min-height: 80px;
+    padding: 10px;
+  }
+
+  .dashboardMetricValue {
+    font-size: 16px;
+  }
+
+  .salesHeader {
+    flex-direction: column;
+  }
+
+  .periodTabs {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .periodTabs button {
+    padding-inline: 7px;
+  }
+
+  .salesChart {
+    min-height: 220px;
+  }
+
+  .salesPanel .expenseBreakdown {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .salesPanel .expenseBreakdown > span:last-child {
+    text-align: left;
+  }
+
+  .mixPanel .donutWrap {
+    grid-template-columns: minmax(120px, 0.85fr) minmax(0, 1.15fr);
+  }
+
 }

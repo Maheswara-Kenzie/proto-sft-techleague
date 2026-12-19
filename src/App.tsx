@@ -3,13 +3,13 @@ import {
   ArrowLeft,
   ArrowRight,
   ChartNoAxesColumn,
+  CircleAlert,
   ChevronDown,
   ClipboardCheck,
   Eye,
   EyeOff,
   LayoutGrid,
   Lock,
-  LogOut,
   Mail,
   Menu,
   Moon,
@@ -95,19 +95,115 @@ function PageSkeleton({ path }: { path: string }) {
     <div className={s.pageSkeleton} role="status" aria-label="Memuat halaman">
       <span className={s.srOnly}>Memuat halaman...</span>
       <div className={s.skeletonHeading}>
-        <SkeletonBlock className={s.skeletonTitle} />
-        <SkeletonBlock className={s.skeletonDescription} />
+        <div className={s.skeletonHeadingCopy}>
+          <SkeletonBlock className={s.skeletonEyebrow} />
+          <SkeletonBlock className={s.skeletonTitle} />
+          <SkeletonBlock className={s.skeletonDescription} />
+        </div>
+        {page === "dashboard" && (
+          <div className={s.skeletonActions} aria-hidden="true">
+            <SkeletonBlock className={s.skeletonActionPrimary} />
+            <SkeletonBlock className={s.skeletonActionIcon} />
+          </div>
+        )}
       </div>
       {page === "dashboard" ? (
         <>
-          <div className={s.skeletonMetrics}>
-            {Array.from({ length: 4 }, (_, index) => <SkeletonCard key={index} className={s.skeletonMetric}><SkeletonRows count={2} /></SkeletonCard>)}
+          <div className={s.skeletonTopGrid}>
+            <SkeletonCard className={s.skeletonAsset}>
+              <div className={s.skeletonAssetTop}>
+                <SkeletonBlock className={s.skeletonAssetLabel} />
+                <SkeletonBlock className={s.skeletonAssetAction} />
+              </div>
+              <div className={s.skeletonAssetValueLine}>
+                <SkeletonBlock className={s.skeletonAssetValue} />
+                <SkeletonBlock className={s.skeletonAssetDelta} />
+              </div>
+              <SkeletonBlock className={s.skeletonAssetNote} />
+              <SkeletonBlock className={s.skeletonAssetUpdated} />
+            </SkeletonCard>
+            <div className={s.skeletonMetrics}>
+              {Array.from({ length: 6 }, (_, index) => (
+                <SkeletonCard key={index} className={s.skeletonMetric}>
+                  <div className={s.skeletonMetricTop}>
+                    <SkeletonBlock className={s.skeletonMetricLabel} />
+                    <SkeletonBlock className={s.skeletonMetricIcon} />
+                  </div>
+                  <SkeletonBlock className={s.skeletonMetricValue} />
+                  <SkeletonBlock className={s.skeletonMetricNote} />
+                </SkeletonCard>
+              ))}
+            </div>
           </div>
           <div className={s.skeletonDashboard}>
-            <SkeletonCard className={s.skeletonChart}><SkeletonRows count={5} /></SkeletonCard>
-            <div className={s.skeletonStack}>
-              <SkeletonCard><SkeletonRows count={3} /></SkeletonCard>
-              <SkeletonCard><SkeletonRows count={3} /></SkeletonCard>
+            <SkeletonCard className={s.skeletonSalesPanel}>
+              <div className={s.skeletonSalesHeader}>
+                <div className={s.skeletonSalesTitle}>
+                  <SkeletonBlock className={s.skeletonSalesTitleBlock} />
+                  <SkeletonBlock className={s.skeletonSalesSubtitle} />
+                </div>
+                <div className={s.skeletonPeriodTabs}>
+                  {Array.from({ length: 5 }, (_, index) => (
+                    <SkeletonBlock key={index} className={index === 2 ? s.skeletonPeriodActive : s.skeletonPeriodTab} />
+                  ))}
+                </div>
+              </div>
+              <div className={s.skeletonLegend}>
+                <span><SkeletonBlock className={s.skeletonLegendDot} /><SkeletonBlock className={s.skeletonLegendText} /></span>
+                <span><SkeletonBlock className={s.skeletonLegendDot} /><SkeletonBlock className={s.skeletonLegendText} /></span>
+              </div>
+              <div className={s.skeletonGraph}>
+                <div className={s.skeletonGridLines}>
+                  {Array.from({ length: 5 }, (_, index) => <SkeletonBlock key={index} className={s.skeletonGridLine} />)}
+                </div>
+                <svg className={s.skeletonPlot} viewBox="0 0 600 200" preserveAspectRatio="none" aria-hidden="true">
+                  <path className={s.skeletonIncomeCurve} d="M0 142 C70 130 75 118 140 120 S225 96 280 101 S360 112 420 80 S520 54 600 40" />
+                  <path className={s.skeletonOutcomeCurve} d="M0 168 C70 164 80 152 140 158 S225 142 280 147 S360 153 420 130 S520 123 600 112" />
+                </svg>
+              </div>
+              <div className={s.skeletonExpenseFooter}>
+                <span><SkeletonBlock className={s.skeletonExpenseLabel} /><SkeletonBlock className={s.skeletonExpenseValue} /></span>
+                <span><SkeletonBlock className={s.skeletonExpenseLabel} /><SkeletonBlock className={s.skeletonExpenseValue} /></span>
+              </div>
+            </SkeletonCard>
+            <div className={s.skeletonSide}>
+              <SkeletonCard className={s.skeletonMix}>
+                <div className={s.skeletonSectionHeading}>
+                  <SkeletonBlock className={s.skeletonSectionTitle} />
+                  <SkeletonBlock className={s.skeletonSectionSubtitle} />
+                </div>
+                <div className={s.skeletonDonutRow}>
+                  <SkeletonBlock className={s.skeletonDonut} />
+                  <div className={s.skeletonMixLegend}>
+                    {Array.from({ length: 3 }, (_, index) => (
+                      <span key={index}>
+                        <SkeletonBlock className={s.skeletonLegendDot} />
+                        <SkeletonBlock className={s.skeletonMixLegendName} />
+                        <SkeletonBlock className={s.skeletonMixLegendValue} />
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </SkeletonCard>
+              <SkeletonCard className={s.skeletonTransactions}>
+                <div className={s.skeletonSectionHeading}>
+                  <SkeletonBlock className={s.skeletonSectionTitle} />
+                  <SkeletonBlock className={s.skeletonSectionSubtitle} />
+                </div>
+                <div className={s.skeletonTransactionList}>
+                  {Array.from({ length: 3 }, (_, index) => (
+                    <div className={s.skeletonTransaction} key={index}>
+                      <SkeletonBlock className={s.skeletonTransactionIcon} />
+                      <span className={s.skeletonTransactionCopy}>
+                        <SkeletonBlock className={s.skeletonTransactionTitle} />
+                        <SkeletonBlock className={s.skeletonTransactionMeta} />
+                      </span>
+                      <SkeletonBlock className={s.skeletonTransactionAmount} />
+                    </div>
+                  ))}
+                </div>
+                <SkeletonBlock className={s.skeletonTransactionsButton} />
+              </SkeletonCard>
             </div>
           </div>
         </>
@@ -156,106 +252,356 @@ type AuthField = {
   placeholder: string;
   icon: ReactNode;
   type?: "email" | "text" | "password";
-  select?: boolean;
 };
 
-function Auth({ mode }: { mode: "login" | "register" }) {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const [showPassword, setShowPassword] = useState(false);
-  const error = mode === "login" && new URLSearchParams(location.search).get("demo-error") === "1";
-  const fields: AuthField[] = mode === "register"
-    ? [
-        { label: "Nama lengkap pemilik", placeholder: "Nama pemilik toko", icon: <User /> },
-        { label: "Nama toko", placeholder: "Nama toko", icon: <Store /> },
-        { label: "Kategori toko", placeholder: "Pilih kategori", icon: <LayoutGrid />, select: true },
-        { label: "Alamat email", placeholder: "nama@contoh.id", icon: <Mail />, type: "email" },
-        { label: "Kata sandi", placeholder: "Minimal 8 karakter", icon: <Lock />, type: "password" },
-      ]
-    : [
-        { label: "Alamat email atau nama pengguna", placeholder: "nama@contoh.id", icon: <Mail /> },
-        { label: "Kata sandi", placeholder: "Masukkan kata sandi", icon: <Lock />, type: "password" },
-      ];
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (mode === "login") await signIn();
-    else await register();
-    navigate("/dashboard");
-  }
-
+function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className={s.auth}>
       <Brand />
       <section className={s.authCard}>
         <header className={s.authHead}><Logo /><Theme /></header>
-        <div className={mode === "login" ? s.loginForm : s.registerForm}>
-          {mode === "register" && <Link to="/login" className={s.back}><ArrowLeft size={16} aria-hidden="true" />Kembali ke halaman masuk</Link>}
-          <h1>{mode === "login" ? authCopy.login : authCopy.register}{" "}
-            <i className="serif">{mode === "login" ? authCopy.loginAccent : authCopy.registerAccent}</i>
-          </h1>
-          {error && <div className={s.error} role="alert">{authCopy.error}</div>}
-          <form onSubmit={submit}>
-            {fields.map((field) => (
-              <label className={s.field} key={field.label}>
-                <b>{field.label}</b>
-                <span className={`${s.input} ${error ? s.invalid : ""}`}>
-                  {field.icon}
-                  {field.select ? (
-                    <>
-                      <select defaultValue="" aria-label={field.label}>
-                        <option value="" disabled>{field.placeholder}</option>
-                        {categories.map((category) => <option key={category}>{category}</option>)}
-                      </select>
-                      <ChevronDown aria-hidden="true" />
-                    </>
-                  ) : (
-                    <>
-                      <input
-                        required={false}
-                        type={field.type === "password" ? (showPassword ? "text" : "password") : field.type ?? "text"}
-                        placeholder={field.placeholder}
-                      />
-                      {field.type === "password" && (
-                        <button
-                          type="button"
-                          aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
-                          aria-pressed={showPassword}
-                          onClick={() => setShowPassword(!showPassword)}
-                        >
-                          {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-                        </button>
-                      )}
-                    </>
-                  )}
-                </span>
-              </label>
-            ))}
-            {mode === "login" && (
-              <div className={s.options}>
-                <label><input type="checkbox" /> Ingat saya</label>
-                <Link to="/lupa-password">Lupa kata sandi?</Link>
-              </div>
-            )}
-            <button type="submit" className={s.submit}>
-              {mode === "login" ? "Masuk" : "Buat akun toko"}
-              <i><ArrowRight aria-hidden="true" /></i>
-            </button>
-          </form>
-          <div className={s.switch}>
-            {mode === "login" ? <>Belum punya akun? <Link to="/register">Buat akun toko</Link></> : <>Sudah punya akun? <Link to="/login">Masuk</Link></>}
-          </div>
-        </div>
+        {children}
         <footer>{String.fromCharCode(169)} 2026 Software Kita Apa.namanya</footer>
       </section>
     </div>
   );
 }
 
+function LoginFlow() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [showPassword, setShowPassword] = useState(false);
+  const error = new URLSearchParams(location.search).get("demo-error") === "1";
+  const fields: AuthField[] = [
+    { label: "Alamat email atau nama pengguna", placeholder: "nama@contoh.id", icon: <Mail /> },
+    { label: "Kata sandi", placeholder: "Masukkan kata sandi", icon: <Lock />, type: "password" },
+  ];
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await signIn();
+    navigate("/dashboard");
+  }
+
+  return (
+    <AuthLayout>
+      <div className={s.loginForm}>
+        <h1>{authCopy.login} <i className="serif">{authCopy.loginAccent}</i></h1>
+        {error && <div className={s.error} role="alert">{authCopy.error}</div>}
+        <form onSubmit={submit}>
+          {fields.map((field) => (
+            <label className={s.field} key={field.label}>
+              <b>{field.label}</b>
+              <span className={`${s.input} ${error ? s.invalid : ""}`}>
+                {field.icon}
+                <input
+                  required={false}
+                  type={field.type === "password" ? (showPassword ? "text" : "password") : field.type ?? "text"}
+                  placeholder={field.placeholder}
+                />
+                {field.type === "password" && (
+                  <button
+                    type="button"
+                    aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
+                    aria-pressed={showPassword}
+                    onClick={() => setShowPassword(!showPassword)}
+                  >
+                    {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                  </button>
+                )}
+              </span>
+            </label>
+          ))}
+          <div className={s.options}>
+            <label><input type="checkbox" /> Ingat saya</label>
+            <Link to="/lupa-password">Lupa kata sandi?</Link>
+          </div>
+          <button type="submit" className={s.submit}>
+            Masuk
+            <i><ArrowRight aria-hidden="true" /></i>
+          </button>
+        </form>
+        <div className={s.switch}>Belum punya akun? <Link to="/register">Buat akun toko</Link></div>
+      </div>
+    </AuthLayout>
+  );
+}
+
+type RegistrationStep = 1 | 2 | 3;
+
+function getPasswordStrength(password: string) {
+  if (!password) return 0;
+  return 1
+    + Number(password.length >= 8)
+    + Number(password.length >= 8 && /[a-z]/i.test(password) && /\d/.test(password));
+}
+
+function RegisterFlow() {
+  const navigate = useNavigate();
+  const [step, setStep] = useState<RegistrationStep>(1);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [ownerName, setOwnerName] = useState("");
+  const [storeName, setStoreName] = useState("");
+  const [category, setCategory] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [profileValidationAttempted, setProfileValidationAttempted] = useState(false);
+  const strength = getPasswordStrength(password);
+  const strengthText = strength === 0 ? "Belum diisi" : strength === 1 ? "Lemah" : strength === 2 ? "Cukup" : "Kuat";
+
+  function updateStep(nextStep: RegistrationStep) {
+    setFormError("");
+    setProfileValidationAttempted(false);
+    setStep(nextStep);
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError("");
+
+    if (step === 1) {
+      const normalizedEmail = email.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalizedEmail)) {
+        setFormError("Masukkan alamat email yang valid.");
+        return;
+      }
+      setEmail(normalizedEmail);
+      setStep(2);
+      return;
+    }
+
+    if (step === 2) {
+      if (password.length < 8) {
+        setFormError("Kata sandi harus terdiri dari minimal 8 karakter.");
+        return;
+      }
+      setStep(3);
+      return;
+    }
+
+    if (!ownerName.trim() || !storeName.trim() || !category) {
+      setProfileValidationAttempted(true);
+      setFormError("Lengkapi nama pemilik, nama toko, dan kategori toko.");
+      return;
+    }
+
+    try {
+      const registered = await register();
+      if (!registered) {
+        setFormError("Pendaftaran belum berhasil. Coba lagi.");
+        return;
+      }
+      navigate("/dashboard");
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Pendaftaran gagal. Coba lagi.");
+    }
+  }
+
+  return (
+    <AuthLayout>
+      <div className={s.registerForm}>
+        <div className={s.registerStepTop}>
+          {step === 1 ? (
+            <Link to="/login" className={s.registerBack}><ArrowLeft size={15} aria-hidden="true" />Kembali ke halaman masuk</Link>
+          ) : (
+            <button type="button" className={s.registerBack} onClick={() => updateStep(step === 3 ? 2 : 1)}>
+              <ArrowLeft size={15} aria-hidden="true" />Kembali
+            </button>
+          )}
+          <span className={s.stepBadge}>Langkah {step} dari 3</span>
+        </div>
+        <div
+          className={s.registerProgress}
+          role="progressbar"
+          aria-label="Progres pendaftaran"
+          aria-valuemin={1}
+          aria-valuemax={3}
+          aria-valuenow={step}
+          aria-valuetext={`Langkah ${step} dari 3`}
+        >
+          {[1, 2, 3].map((segment) => (
+            <span className={segment <= step ? s.registerProgressActive : s.registerProgressSegment} key={segment} />
+          ))}
+        </div>
+        <h1 className={s.registerHeading}>
+          {step === 1 ? <>Buat akun <i className="serif">toko</i></> : step === 2 ? <>Amankan <i className="serif">akunmu</i></> : <>Lengkapi profil <i className="serif">toko</i></>}
+        </h1>
+        <p className={s.registerDescription}>
+          {step === 1 ? "Masukkan email aktif kamu untuk mulai." : step === 2 ? "Buat kata sandi minimal 8 karakter." : "Satu langkah lagi sebelum dashboard siap."}
+        </p>
+        <form onSubmit={submit} noValidate>
+          {step === 1 && (
+            <div className={s.registerField}>
+              <label htmlFor="register-email">Email</label>
+              <div className={`${s.input} ${formError ? s.invalid : ""}`}>
+                <Mail size={18} aria-hidden="true" />
+                <input
+                  id="register-email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="nama@emailkamu.com"
+                  value={email}
+                  aria-invalid={Boolean(formError) || undefined}
+                  aria-describedby={formError ? "register-error" : undefined}
+                  required
+                  onChange={(event) => {
+                    setEmail(event.target.value);
+                    setFormError("");
+                  }}
+                />
+              </div>
+            </div>
+          )}
+          {step === 2 && (
+            <div className={s.registerField}>
+              <label htmlFor="register-password">Password</label>
+              <div className={`${s.input} ${formError ? s.invalid : ""}`}>
+                <Lock size={18} aria-hidden="true" />
+                <input
+                  id="register-password"
+                  name="new-password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  placeholder="Minimal 8 karakter"
+                  value={password}
+                  aria-invalid={Boolean(formError) || undefined}
+                  aria-describedby={formError ? "register-error" : "register-password-hint"}
+                  required
+                  onChange={(event) => {
+                    setPassword(event.target.value);
+                    setFormError("");
+                  }}
+                />
+                <button
+                  type="button"
+                  className={s.passwordVisibility}
+                  aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword(!showPassword)}
+                >
+                  {showPassword ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+                </button>
+              </div>
+              <div
+                className={s.passwordStrength}
+                role="meter"
+                aria-label="Kekuatan password"
+                aria-valuemin={0}
+                aria-valuemax={3}
+                aria-valuenow={strength}
+                aria-valuetext={strengthText}
+                data-strength={strength}
+              >
+                {[1, 2, 3].map((segment) => (
+                  <span className={s.passwordStrengthSegment} data-active={strength >= segment} key={segment} />
+                ))}
+              </div>
+              <p className={s.passwordHint} id="register-password-hint">Gunakan kombinasi huruf dan angka.</p>
+            </div>
+          )}
+          {step === 3 && (
+            <>
+              <div className={s.registerField}>
+                <label htmlFor="register-owner">Nama lengkap pemilik</label>
+                <div className={`${s.input} ${profileValidationAttempted && !ownerName.trim() ? s.invalid : ""}`}>
+                  <User size={18} aria-hidden="true" />
+                  <input
+                    id="register-owner"
+                    name="name"
+                    type="text"
+                    autoComplete="name"
+                    placeholder="Nama lengkap"
+                    value={ownerName}
+                    aria-invalid={profileValidationAttempted && !ownerName.trim() || undefined}
+                    aria-describedby={profileValidationAttempted ? "register-error" : undefined}
+                    required
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setOwnerName(value);
+                      if (value.trim() && storeName.trim() && category) {
+                        setFormError("");
+                        setProfileValidationAttempted(false);
+                      }
+                    }}
+                  />
+                </div>
+              </div>
+              <div className={s.registerField}>
+                <label htmlFor="register-store">Nama toko</label>
+                <div className={`${s.input} ${profileValidationAttempted && !storeName.trim() ? s.invalid : ""}`}>
+                  <Store size={18} aria-hidden="true" />
+                  <input
+                    id="register-store"
+                    name="organization"
+                    type="text"
+                    autoComplete="organization"
+                    placeholder="Nama toko"
+                    value={storeName}
+                    aria-invalid={profileValidationAttempted && !storeName.trim() || undefined}
+                    aria-describedby={profileValidationAttempted ? "register-error" : undefined}
+                    required
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setStoreName(value);
+                      if (ownerName.trim() && value.trim() && category) {
+                        setFormError("");
+                        setProfileValidationAttempted(false);
+                      }
+                    }}
+                  />
+                </div>
+              </div>
+              <div className={s.registerField}>
+                <label htmlFor="register-category">Kategori toko</label>
+                <div className={`${s.input} ${profileValidationAttempted && !category ? s.invalid : ""}`}>
+                  <LayoutGrid size={18} aria-hidden="true" />
+                  <select
+                    id="register-category"
+                    name="category"
+                    value={category}
+                    aria-invalid={profileValidationAttempted && !category || undefined}
+                    aria-describedby={profileValidationAttempted ? "register-error" : undefined}
+                    required
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setCategory(value);
+                      if (ownerName.trim() && storeName.trim() && value) {
+                        setFormError("");
+                        setProfileValidationAttempted(false);
+                      }
+                    }}
+                  >
+                    <option value="" disabled>Pilih kategori toko</option>
+                    {categories.map((storeCategory) => <option key={storeCategory} value={storeCategory}>{storeCategory}</option>)}
+                  </select>
+                  <ChevronDown size={16} aria-hidden="true" />
+                </div>
+              </div>
+            </>
+          )}
+          {formError && <p className={`${s.error} ${s.registerError}`} id="register-error" role="alert"><CircleAlert size={16} aria-hidden="true" />{formError}</p>}
+          <button type="submit" className={`${s.submit} ${s.registerSubmit}`}>
+            {step === 3 ? "Buat Akun Toko" : "Lanjut"}
+            <i><ArrowRight aria-hidden="true" /></i>
+          </button>
+        </form>
+        {step === 1 && (
+          <div className={s.registerSwitch}>Sudah punya akun? <Link to="/login">Masuk</Link></div>
+        )}
+      </div>
+    </AuthLayout>
+  );
+}
+
+function Auth({ mode }: { mode: "login" | "register" }) {
+  return mode === "login" ? <LoginFlow /> : <RegisterFlow />;
+}
+
 const navigation = [
   ["Dashboard", "/dashboard", Store],
   ["Performa Bisnis", "/performa-bisnis", ChartNoAxesColumn],
-  ["AI Agent Support", "/ai-agent-support", Sparkles],
   ["Inspeksi QC", "/inspeksi-qc", ClipboardCheck],
   ["Demand & Inventory", "/demand-inventory", Package],
   ["Pesanan", "/pesanan", ShoppingBag],
@@ -350,8 +696,8 @@ function AppShell({ children }: { children: ReactNode }) {
         </nav>
         <div className={s.user}>
           <b aria-hidden="true">M</b>
-          <span><strong>Mey</strong><small>Pemilik toko</small></span>
-          <button type="button" aria-label="Keluar" onClick={logOut}><LogOut aria-hidden="true" /></button>
+          <span><strong>Mey</strong><small>Admin</small></span>
+          <button type="button" className={s.switchAccount} onClick={logOut}>Ganti Akun</button>
         </div>
       </aside>
       <main className={s.main}>
@@ -367,7 +713,7 @@ function AppShell({ children }: { children: ReactNode }) {
             <Menu aria-hidden="true" />
           </button>
           <Logo />
-          <Theme />
+          {location.pathname !== "/dashboard" && <Theme />}
         </div>
         {pagePending && <PageSkeleton path={location.pathname} />}
         <div
@@ -376,7 +722,7 @@ function AppShell({ children }: { children: ReactNode }) {
         >
           {!pagePending && children}
         </div>
-        <Theme className={s.desktopTheme} />
+        {location.pathname !== "/dashboard" && <Theme className={s.desktopTheme} />}
       </main>
     </div>
   );
@@ -445,7 +791,7 @@ export default function App() {
         <Route path="/login" element={<Auth mode="login" />} />
         <Route path="/register" element={<Auth mode="register" />} />
         <Route path="/lupa-password" element={<Forgot />} />
-        <Route path="/dashboard" element={<AppShell><PageBoundary><PageSuspense><DashboardPage /></PageSuspense></PageBoundary></AppShell>} />
+        <Route path="/dashboard" element={<AppShell><PageBoundary><PageSuspense><DashboardPage themeControl={<Theme />} /></PageSuspense></PageBoundary></AppShell>} />
         <Route path="/performa-bisnis" element={<AppShell><PageBoundary><PageSuspense><BusinessPerformancePage /></PageSuspense></PageBoundary></AppShell>} />
         <Route path="/ai-agent-support" element={<AppShell><PageBoundary><PageSuspense><DecisionSimulatorPage /></PageSuspense></PageBoundary></AppShell>} />
         <Route path="/inspeksi-qc" element={<ComingSoon />} />

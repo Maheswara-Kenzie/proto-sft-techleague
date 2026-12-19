@@ -1,4 +1,4 @@
-export type Period = "harian" | "mingguan" | "bulanan";
+export type Period = "harian" | "mingguan" | "bulanan" | "tahunan" | "semua";
 export type MarketTrend = "naik" | "stabil" | "menurun";
 export type InventoryGroup = "menipis" | "lambat" | "tinggi";
 
@@ -28,7 +28,20 @@ export const dashboardTotals = {
   netProfit: 4_630_000,
   cashFlow: 4_630_000,
   profitMargin: 37.2,
+  monthlyTarget: 5_600_000,
+  monthlyTargetProgress: 82,
+  completedOrders: 49,
+  averageOrderValue: 254_000,
 };
+
+const monthlyComparisonData = [
+  { label: "Jan", income: 9_800_000, outcome: 6_900_000 },
+  { label: "Feb", income: 10_400_000, outcome: 7_200_000 },
+  { label: "Mar", income: 11_150_000, outcome: 7_480_000 },
+  { label: "Apr", income: 10_900_000, outcome: 7_050_000 },
+  { label: "Mei", income: 11_800_000, outcome: 7_630_000 },
+  { label: "Jun", income: 12_450_000, outcome: 7_820_000 },
+];
 
 export const comparisonData: Record<Period, Array<{ label: string; income: number; outcome: number }>> = {
   harian: [
@@ -48,21 +61,15 @@ export const comparisonData: Record<Period, Array<{ label: string; income: numbe
     { label: "Sab", income: 2_980_000, outcome: 1_820_000 },
     { label: "Min", income: 2_000_000, outcome: 1_710_000 },
   ],
-  bulanan: [
-    { label: "Jan", income: 9_800_000, outcome: 6_900_000 },
-    { label: "Feb", income: 10_400_000, outcome: 7_200_000 },
-    { label: "Mar", income: 11_150_000, outcome: 7_480_000 },
-    { label: "Apr", income: 10_900_000, outcome: 7_050_000 },
-    { label: "Mei", income: 11_800_000, outcome: 7_630_000 },
-    { label: "Jun", income: 12_450_000, outcome: 7_820_000 },
-  ],
+  bulanan: monthlyComparisonData,
+  tahunan: monthlyComparisonData,
+  semua: monthlyComparisonData,
 };
 
 export const latestTransactions = [
-  { id: "TRX-2406", description: "Penjualan Tas Kanvas", date: "18 Jun 2026", amount: 425_000, type: "masuk" as const },
-  { id: "TRX-2405", description: "Pembelian bahan kain", date: "18 Jun 2026", amount: 280_000, type: "keluar" as const },
-  { id: "TRX-2404", description: "Penjualan Botol Minum", date: "17 Jun 2026", amount: 360_000, type: "masuk" as const },
-  { id: "TRX-2403", description: "Tagihan listrik toko", date: "17 Jun 2026", amount: 195_000, type: "keluar" as const },
+  { id: "TRX-2405", description: "Penjualan Tas Kanvas", date: "18 Jun 2026", amount: 428_000, type: "masuk" as const },
+  { id: "TRX-2406", description: "Pembelian bahan kain", date: "18 Jun 2026", amount: 260_000, type: "keluar" as const },
+  { id: "TRX-2407", description: "Penjualan Produk Strap", date: "18 Jun 2026", amount: 185_000, type: "masuk" as const },
 ];
 
 export const products: BusinessProduct[] = [
@@ -83,7 +90,7 @@ export const inventoryItems: InventoryItem[] = [
 ];
 
 export const profitMix = [
-  { name: "Laba bersih", value: dashboardTotals.netProfit, color: "var(--chart-profit)" },
+  { name: "Laba bersih", value: 4_650_000, color: "var(--chart-profit)" },
   { name: "Pengeluaran tetap", value: dashboardTotals.fixedExpense, color: "var(--chart-fixed)" },
   { name: "Pengeluaran tidak tetap", value: dashboardTotals.variableExpense, color: "var(--chart-variable)" },
 ];
