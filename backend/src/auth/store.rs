@@ -178,9 +178,7 @@ pub fn revoke_session<C: GenericClient>(
 }
 
 /// Hapus sesi kedaluwarsa dan sesi yang sudah dicabut.
-pub fn cleanup_expired_sessions<C: GenericClient>(
-    client: &mut C,
-) -> Result<u64, postgres::Error> {
+pub fn cleanup_expired_sessions<C: GenericClient>(client: &mut C) -> Result<u64, postgres::Error> {
     client.execute(
         "DELETE FROM user_sessions WHERE expires_at <= now() OR revoked_at IS NOT NULL",
         &[],

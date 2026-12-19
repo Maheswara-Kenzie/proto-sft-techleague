@@ -272,8 +272,8 @@ mod tests {
     fn validates_pagination_and_query_bool() {
         let default = Pagination::from_request(&request(&[])).expect("default");
         assert_eq!((default.page, default.limit, default.offset), (1, 20, 0));
-        let custom = Pagination::from_request(&request(&[("page", "3"), ("limit", "50")]))
-            .expect("custom");
+        let custom =
+            Pagination::from_request(&request(&[("page", "3"), ("limit", "50")])).expect("custom");
         assert_eq!((custom.page, custom.limit, custom.offset), (3, 50, 100));
         assert!(Pagination::from_request(&request(&[("page", "0")])).is_err());
         assert!(Pagination::from_request(&request(&[("limit", "101")])).is_err());

@@ -3,6 +3,7 @@
 pub mod auth;
 pub mod catalog;
 pub mod dashboard;
+pub mod health;
 pub mod inventory;
 pub mod orders;
 pub mod products;

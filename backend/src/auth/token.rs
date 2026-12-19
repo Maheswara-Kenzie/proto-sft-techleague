@@ -8,6 +8,8 @@ use hmac::{Hmac, KeyInit, Mac};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+use crate::users::PlatformRole;
+
 use super::AuthError;
 
 const ISSUER: &str = "techleague-api";
@@ -27,7 +29,11 @@ pub struct JwtService {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JwtClaims {
     pub sub: String,
-    pub store_id: String,
+    /// Platform-level role (`user`/`admin`). `None` hanya untuk token legacy
+    /// yang diterbitkan sebelum AXUM-03 dan tidak boleh lolos extractor Axum.
+    pub role: Option<PlatformRole>,
+    /// `None` untuk akun tanpa toko; token legacy selalu memuat toko.
+    pub store_id: Option<String>,
     pub jti: String,
     pub iat: i64,
     pub exp: i64,
@@ -79,7 +85,35 @@ impl JwtService {
         store_id: &str,
         now_unix: i64,
     ) -> Result<IssuedToken, AuthError> {
-        if user_id.is_empty() || store_id.is_empty() {
+        self.issue_claims_at(user_id, None, Some(store_id), now_unix)
+    }
+
+    /// Terbitkan token Axum dengan platform-level role (tanpa toko).
+    pub fn issue_user(
+        &self,
+        user_id: &str,
+        platform_role: PlatformRole,
+    ) -> Result<IssuedToken, AuthError> {
+        self.issue_user_at(user_id, platform_role, unix_now())
+    }
+
+    pub fn issue_user_at(
+        &self,
+        user_id: &str,
+        platform_role: PlatformRole,
+        now_unix: i64,
+    ) -> Result<IssuedToken, AuthError> {
+        self.issue_claims_at(user_id, Some(platform_role), None, now_unix)
+    }
+
+    fn issue_claims_at(
+        &self,
+        user_id: &str,
+        platform_role: Option<PlatformRole>,
+        store_id: Option<&str>,
+        now_unix: i64,
+    ) -> Result<IssuedToken, AuthError> {
+        if user_id.is_empty() || store_id.is_some_and(str::is_empty) {
             return Err(AuthError::InvalidClaims);
         }
         let jti = generate_jti()?;
@@ -87,20 +121,26 @@ impl JwtService {
             .checked_add(self.ttl_secs)
             .ok_or(AuthError::InvalidClaims)?;
         let header = json!({ "alg": "HS256", "typ": "JWT" });
-        let payload = json!({
-            "iss": self.issuer,
-            "sub": user_id,
-            "store_id": store_id,
-            "jti": jti,
-            "iat": now_unix,
-            "exp": exp,
-        });
-        let header_part = URL_SAFE_NO_PAD.encode(
-            serde_json::to_vec(&header).map_err(|_| AuthError::Signing)?,
-        );
-        let payload_part = URL_SAFE_NO_PAD.encode(
-            serde_json::to_vec(&payload).map_err(|_| AuthError::Signing)?,
-        );
+        let mut payload = serde_json::Map::new();
+        payload.insert("iss".to_owned(), Value::String(self.issuer.clone()));
+        payload.insert("sub".to_owned(), Value::String(user_id.to_owned()));
+        if let Some(platform_role) = platform_role {
+            payload.insert(
+                "role".to_owned(),
+                Value::String(platform_role.as_str().to_owned()),
+            );
+        }
+        if let Some(store_id) = store_id {
+            payload.insert("store_id".to_owned(), Value::String(store_id.to_owned()));
+        }
+        payload.insert("jti".to_owned(), Value::String(jti.clone()));
+        payload.insert("iat".to_owned(), Value::from(now_unix));
+        payload.insert("exp".to_owned(), Value::from(exp));
+        let payload = Value::Object(payload);
+        let header_part =
+            URL_SAFE_NO_PAD.encode(serde_json::to_vec(&header).map_err(|_| AuthError::Signing)?);
+        let payload_part =
+            URL_SAFE_NO_PAD.encode(serde_json::to_vec(&payload).map_err(|_| AuthError::Signing)?);
         let signing_input = format!("{header_part}.{payload_part}");
         let signature = self.sign(signing_input.as_bytes())?;
         let signature_part = URL_SAFE_NO_PAD.encode(signature);
@@ -141,8 +181,7 @@ impl JwtService {
             .decode(signature_part)
             .map_err(|_| AuthError::MalformedToken)?;
         let signing_input = format!("{header_part}.{payload_part}");
-        let mut mac =
-            HmacSha256::new_from_slice(&self.secret).map_err(|_| AuthError::Signing)?;
+        let mut mac = HmacSha256::new_from_slice(&self.secret).map_err(|_| AuthError::Signing)?;
         mac.update(signing_input.as_bytes());
         mac.verify_slice(&signature)
             .map_err(|_| AuthError::InvalidSignature)?;
@@ -158,12 +197,18 @@ impl JwtService {
             .filter(|value| !value.is_empty())
             .ok_or(AuthError::InvalidClaims)?
             .to_owned();
-        let store_id = payload
-            .get("store_id")
-            .and_then(Value::as_str)
-            .filter(|value| !value.is_empty())
-            .ok_or(AuthError::InvalidClaims)?
-            .to_owned();
+        let role = match payload.get("role") {
+            None => None,
+            Some(Value::String(value)) => {
+                Some(PlatformRole::parse(value).ok_or(AuthError::InvalidClaims)?)
+            }
+            Some(_) => return Err(AuthError::InvalidClaims),
+        };
+        let store_id = match payload.get("store_id") {
+            None => None,
+            Some(Value::String(value)) if !value.is_empty() => Some(value.clone()),
+            Some(_) => return Err(AuthError::InvalidClaims),
+        };
         let jti = payload
             .get("jti")
             .and_then(Value::as_str)
@@ -192,6 +237,7 @@ impl JwtService {
         }
         Ok(JwtClaims {
             sub,
+            role,
             store_id,
             jti,
             iat,
@@ -201,8 +247,7 @@ impl JwtService {
     }
 
     fn sign(&self, input: &[u8]) -> Result<Vec<u8>, AuthError> {
-        let mut mac =
-            HmacSha256::new_from_slice(&self.secret).map_err(|_| AuthError::Signing)?;
+        let mut mac = HmacSha256::new_from_slice(&self.secret).map_err(|_| AuthError::Signing)?;
         mac.update(input);
         Ok(mac.finalize().into_bytes().to_vec())
     }
@@ -265,7 +310,8 @@ mod tests {
 
         let claims = service.verify_at(&issued.token, 1_001).expect("verify");
         assert_eq!(claims.sub, "user-1");
-        assert_eq!(claims.store_id, "store-1");
+        assert_eq!(claims.role, None);
+        assert_eq!(claims.store_id.as_deref(), Some("store-1"));
         assert_eq!(claims.jti, issued.jti);
         assert_eq!(claims.iat, 1_000);
         assert_eq!(claims.exp, 4_600);
@@ -365,9 +411,108 @@ mod tests {
     }
 
     #[test]
+    fn issues_and_verifies_user_token_with_platform_role() {
+        let service = service();
+        let issued = service
+            .issue_user_at("user-1", PlatformRole::User, 1_000)
+            .expect("issue user token");
+        let claims = service.verify_at(&issued.token, 1_001).expect("verify");
+        assert_eq!(claims.sub, "user-1");
+        assert_eq!(claims.role, Some(PlatformRole::User));
+        assert_eq!(claims.store_id, None);
+        assert_eq!(claims.exp, issued.expires_at);
+        assert!(issued.expires_at > 1_000);
+
+        let admin = service
+            .issue_user_at("admin-1", PlatformRole::Admin, 1_000)
+            .expect("issue admin token");
+        assert_eq!(
+            service
+                .verify_at(&admin.token, 1_001)
+                .expect("verify admin")
+                .role,
+            Some(PlatformRole::Admin)
+        );
+    }
+
+    #[test]
+    fn rejects_legacy_store_role_in_platform_role_claim() {
+        let service = service();
+        let header = URL_SAFE_NO_PAD.encode(json!({ "alg": "HS256", "typ": "JWT" }).to_string());
+        let sign = |payload: &str| {
+            let signing_input = format!("{header}.{payload}");
+            let sig = service.sign(signing_input.as_bytes()).expect("sign");
+            format!("{signing_input}.{}", URL_SAFE_NO_PAD.encode(sig))
+        };
+        for legacy_role in ["owner", "staff", "ADMIN"] {
+            let payload = URL_SAFE_NO_PAD.encode(
+                json!({
+                    "iss": ISSUER,
+                    "sub": "u",
+                    "role": legacy_role,
+                    "jti": "j",
+                    "iat": 1,
+                    "exp": 9_999_999_999i64,
+                })
+                .to_string(),
+            );
+            assert!(matches!(
+                service.verify_at(&sign(&payload), 1),
+                Err(AuthError::InvalidClaims)
+            ));
+        }
+        let wrong_type = URL_SAFE_NO_PAD.encode(
+            json!({
+                "iss": ISSUER,
+                "sub": "u",
+                "role": 1,
+                "jti": "j",
+                "iat": 1,
+                "exp": 9_999_999_999i64,
+            })
+            .to_string(),
+        );
+        assert!(matches!(
+            service.verify_at(&sign(&wrong_type), 1),
+            Err(AuthError::InvalidClaims)
+        ));
+    }
+
+    #[test]
+    fn rejects_blank_or_non_string_store_id_claim() {
+        let service = service();
+        let header = URL_SAFE_NO_PAD.encode(json!({ "alg": "HS256", "typ": "JWT" }).to_string());
+        let sign = |payload: &str| {
+            let signing_input = format!("{header}.{payload}");
+            let sig = service.sign(signing_input.as_bytes()).expect("sign");
+            format!("{signing_input}.{}", URL_SAFE_NO_PAD.encode(sig))
+        };
+        let blank = URL_SAFE_NO_PAD.encode(
+            json!({
+                "iss": ISSUER, "sub": "u", "store_id": "", "jti": "j", "iat": 1, "exp": 9_999_999_999i64
+            })
+            .to_string(),
+        );
+        assert!(matches!(
+            service.verify_at(&sign(&blank), 1),
+            Err(AuthError::InvalidClaims)
+        ));
+        let wrong_type = URL_SAFE_NO_PAD.encode(
+            json!({
+                "iss": ISSUER, "sub": "u", "store_id": 1, "jti": "j", "iat": 1, "exp": 9_999_999_999i64
+            })
+            .to_string(),
+        );
+        assert!(matches!(
+            service.verify_at(&sign(&wrong_type), 1),
+            Err(AuthError::InvalidClaims)
+        ));
+    }
+
+    #[test]
     fn ephemeral_service_generates_tokens() {
         let service = JwtService::ephemeral(60).expect("ephemeral");
-        let issued = service.issue("u", "s").expect("issue");
+        let issued = service.issue_user("u", PlatformRole::User).expect("issue");
         assert!(service.verify(&issued.token).is_ok());
     }
 }

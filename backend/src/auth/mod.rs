@@ -4,6 +4,8 @@ use std::fmt;
 
 use serde_json::{Value, json};
 
+pub mod account;
+pub mod dto;
 pub mod password;
 pub mod rate_limit;
 pub mod service;
@@ -11,7 +13,8 @@ pub mod store;
 pub mod token;
 
 pub use password::{
-    dummy_verify_password, hash_password, verify_password, warm_dummy_password_hash,
+    dummy_verify_password, dummy_verify_password_async, hash_password, hash_password_async,
+    verify_password, verify_password_async, warm_dummy_password_hash,
 };
 pub use rate_limit::RateLimiter;
 pub use service::{AuthenticatedUser, cleanup_sessions};
@@ -69,12 +72,7 @@ pub fn user_json(
     })
 }
 
-pub fn store_json(
-    id: &str,
-    name: &str,
-    category_code: &str,
-    category_name: &str,
-) -> Value {
+pub fn store_json(id: &str, name: &str, category_code: &str, category_name: &str) -> Value {
     json!({
         "id": id,
         "name": name,
@@ -94,6 +92,7 @@ pub enum AuthError {
     InvalidSignature,
     TokenExpired,
     InvalidClaims,
+    TaskJoin,
 }
 
 impl fmt::Display for AuthError {
@@ -108,6 +107,7 @@ impl fmt::Display for AuthError {
             Self::InvalidSignature => write!(f, "tanda tangan token tidak valid"),
             Self::TokenExpired => write!(f, "token sudah kedaluwarsa"),
             Self::InvalidClaims => write!(f, "klaim token tidak valid"),
+            Self::TaskJoin => write!(f, "task pemrosesan password gagal dijalankan"),
         }
     }
 }

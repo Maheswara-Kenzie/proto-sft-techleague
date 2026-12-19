@@ -263,10 +263,7 @@ mod tests {
             Err(DomainError::Validation { .. })
         ));
         assert_eq!(validate_reorder_level(0), Ok(0));
-        assert_eq!(
-            validate_reorder_level(i64::from(i32::MAX)),
-            Ok(i32::MAX)
-        );
+        assert_eq!(validate_reorder_level(i64::from(i32::MAX)), Ok(i32::MAX));
         assert!(validate_reorder_level(-1).is_err());
         assert!(validate_reorder_level(i64::from(i32::MAX) + 1).is_err());
     }

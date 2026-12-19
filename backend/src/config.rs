@@ -10,8 +10,7 @@ use crate::logging::LogLevel;
 
 pub const DEFAULT_HOST: &str = "127.0.0.1";
 pub const DEFAULT_PORT: u16 = 8080;
-pub const DEFAULT_ALLOWED_ORIGINS: [&str; 2] =
-    ["http://localhost:5173", "http://127.0.0.1:5173"];
+pub const DEFAULT_ALLOWED_ORIGINS: [&str; 2] = ["http://localhost:5173", "http://127.0.0.1:5173"];
 pub const MIN_JWT_SECRET_BYTES: usize = 32;
 pub const DEFAULT_JWT_TTL_SECS: u64 = 30 * 24 * 60 * 60;
 pub const DEFAULT_DATABASE_POOL_SIZE: usize = 8;
@@ -48,10 +47,7 @@ impl fmt::Debug for Config {
             .field("jwt_ttl_secs", &self.jwt_ttl_secs)
             .field("allowed_origins", &self.allowed_origins)
             .field("database_pool_size", &self.database_pool_size)
-            .field(
-                "database_acquire_timeout",
-                &self.database_acquire_timeout,
-            )
+            .field("database_acquire_timeout", &self.database_acquire_timeout)
             .field("database_ssl_root_cert", &self.database_ssl_root_cert)
             .field("http_max_connections", &self.http_max_connections)
             .field("http_queue_size", &self.http_queue_size)
@@ -95,10 +91,16 @@ impl fmt::Display for ConfigError {
                 "ALLOWED_ORIGINS tidak valid: {origin:?} (gunakan origin http(s)://host[:port], bukan wildcard)"
             ),
             Self::InvalidPositiveInteger { name, raw } => {
-                write!(f, "{name} tidak valid: {raw:?} (harus bilangan bulat positif)")
+                write!(
+                    f,
+                    "{name} tidak valid: {raw:?} (harus bilangan bulat positif)"
+                )
             }
             Self::InvalidLogLevel(raw) => {
-                write!(f, "LOG_LEVEL tidak valid: {raw:?} (pilih error/warn/info/debug)")
+                write!(
+                    f,
+                    "LOG_LEVEL tidak valid: {raw:?} (pilih error/warn/info/debug)"
+                )
             }
         }
     }
@@ -295,7 +297,10 @@ fn parse_positive_u64(
     }
     let value = raw
         .parse::<u64>()
-        .map_err(|_| ConfigError::InvalidPositiveInteger { name, raw: raw.clone() })?;
+        .map_err(|_| ConfigError::InvalidPositiveInteger {
+            name,
+            raw: raw.clone(),
+        })?;
     if !(min..=max).contains(&value) {
         return Err(ConfigError::InvalidPositiveInteger { name, raw });
     }
@@ -387,7 +392,10 @@ mod tests {
             ("DATABASE_URL", " postgres://localhost/db "),
             ("HOST", " 0.0.0.0 "),
             ("PORT", " 9090 "),
-            ("ALLOWED_ORIGINS", "https://app.example, http://localhost:3000/"),
+            (
+                "ALLOWED_ORIGINS",
+                "https://app.example, http://localhost:3000/",
+            ),
             ("JWT_TTL_HOURS", "12"),
             ("DATABASE_POOL_SIZE", "4"),
             ("LOG_LEVEL", "debug"),
@@ -452,7 +460,10 @@ mod tests {
     #[test]
     fn debug_output_redacts_database_password_and_jwt_secret() {
         let config = config_from(&[
-            ("DATABASE_URL", "postgresql://mey:rahasia@db.internal:5432/toko"),
+            (
+                "DATABASE_URL",
+                "postgresql://mey:rahasia@db.internal:5432/toko",
+            ),
             ("JWT_SECRET", "super-secret-jwt-value-yang-panjang-sekali"),
         ])
         .expect("config valid");

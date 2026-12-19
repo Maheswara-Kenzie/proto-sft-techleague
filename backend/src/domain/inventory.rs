@@ -4,9 +4,7 @@ use postgres::{Client, GenericClient, Row, Transaction};
 use serde_json::{Value, json};
 
 use crate::domain::DomainError;
-use crate::domain::repository::{
-    row_bool, row_i32, row_opt_string, row_string,
-};
+use crate::domain::repository::{row_bool, row_i32, row_opt_string, row_string};
 
 pub struct MovementInput {
     pub delta: i32,

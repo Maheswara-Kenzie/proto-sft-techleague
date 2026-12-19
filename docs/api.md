@@ -401,6 +401,79 @@ Request: `{ "checks"?: [{ "id": "check-uuid", "passed": true, "note"?: "..." }],
 
 ---
 
+## Endpoint AuthN & User Management (AXUM-03 — in-memory, transisi)
+
+Status: **transisi, belum persisten**. Endpoint ini terdaftar di router Axum (`GET /health` + `/api/v1/auth/*` + `/api/v1/users/*`) dan memakai repository pengguna in-memory; data hilang saat proses berhenti. Skema PostgreSQL pendukungnya sudah tersedia lewat migrasi `0004_users_auth_and_store_members.sql` (AXUM-04), tetapi integrasi SQLx/PostgreSQL baru menyusul AXUM-05. Implementasi store-scoped lama (`register` dengan `storeName`/`storeCategoryCode`, token opaque + sesi DB) tetap dipertahankan di server sinkron legacy untuk test. Pada binary utama (`axum::serve`), path `/api/v1/auth/register` dan `/api/v1/auth/login` mengikuti kontrak bagian ini.
+
+Pemisahan role:
+- **Platform-level role** (`platformRole`): hanya `user` atau `admin`. Registrasi publik selalu `user`; client tidak dapat mengirim role lewat body.
+- **Store-level role**: `owner`/`staff` adalah nilai `store_members.role` (tabel tersedia sejak AXUM-04, tetapi belum dipakai endpoint). Nilai `owner`/`staff` **bukan** platform role dan ditolak (HTTP 400) pada endpoint Axum.
+- Kolom/model legacy `users.role` dan `users.store_id` tidak dipakai sebagai sumber otorisasi platform. `users.store_id` dipertahankan nullable untuk kompatibilitas legacy; otoritas keanggotaan toko ada di `store_members`.
+
+Konvensi tambahan:
+- Token akses berupa **JWT HS256** (`accessToken`), dikirim `Authorization: Bearer <jwt>`. Klaim wajib untuk token Axum: `sub` (ID user), `role` (platform role `user`/`admin`), `iat`, `exp`; ditambah `iss` dan `jti`; akun tanpa toko tidak memuat `store_id`.
+- Extractor `AuthenticatedUser` memvalidasi format Bearer, signature, expiration, klaim `role`, keberadaan user, status aktif, dan kecocokan role klaim dengan `platformRole` tersimpan. Missing/invalid/expired/legacy token tanpa `role` → `401 UNAUTHENTICATED`; role tidak mencukupi → `403 FORBIDDEN`.
+- Email disimpan/dicocokkan dalam huruf kecil. Password 8–128 karakter, disimpan sebagai hash Argon2id dan tidak pernah dikembalikan.
+- Rate limit per IP untuk `register`/`login` → `429 RATE_LIMITED` + header `Retry-After`.
+- DTO memakai `deny_unknown_fields`: field asing (mis. `role`/`platformRole` saat registrasi, `passwordHash` saat PATCH) → `400 VALIDATION_ERROR`.
+
+| Method | Path | Auth | Ringkasan |
+| --- | --- | --- | --- |
+| POST | `/auth/register` | – | Registrasi publik; `platformRole` selalu `user` |
+| POST | `/auth/login` | – | Login email+password; menerbitkan JWT ber-klaim platform role |
+| GET | `/auth/me` | ✔ | Profil user dari token |
+| POST | `/auth/logout` | ✔ | Logout stateless (`204`, tanpa pencabutan token) |
+| POST | `/users` | admin | Buat akun (`platformRole` `user`/`admin`) |
+| GET | `/users` | admin | Daftar user (`page`, `limit`, `search`) |
+| GET | `/users/{id}` | admin | Detail user |
+| PATCH | `/users/{id}` | admin | Ubah `fullName`/`email`/`platformRole` |
+| DELETE | `/users/{id}` | admin | Nonaktifkan akun (soft delete) |
+
+DTO `User`: `{ "id": "uuid", "fullName": "...", "email": "...", "platformRole": "user" | "admin", "isActive": true, "createdAt": "...", "updatedAt": "..." }` (tanpa password/hash). Field `createdAt`/`updatedAt` berformat RFC3339 UTC.
+
+### `POST /auth/register` (publik)
+Request: `{ "fullName", "email", "password" }` (`name` diterima sebagai alias transisi). Field privilege (`role`, `platformRole`, `isAdmin`, dll.) ditolak `400`.
+`201`: `{ "message": "Registrasi berhasil.", "user": User }`. Akun aktif dengan `platformRole = "user"`.
+`400` validasi · `409 CONFLICT` email sudah terdaftar · `429` rate limit.
+
+### `POST /auth/login` (publik)
+Request: `{ "email", "password" }`.
+`200`: `{ "accessToken": "<jwt>", "tokenType": "Bearer", "expiresIn": 3600, "user": User }` (`expiresIn` = detik sesuai TTL).
+`400` validasi · `401 INVALID_CREDENTIALS` (generik untuk email tidak ada, password salah, atau akun nonaktif) · `429` rate limit.
+
+### `GET /auth/me` (auth)
+`200`: `{ "user": User }`. Tanpa/token tidak valid/kedaluwarsa/role invalid/user nonaktif → `401 UNAUTHENTICATED`.
+
+### `POST /auth/logout` (auth)
+`204` tanpa body. JWT stateless: server tidak mencabut token (belum ada blacklist/revocation).
+
+### `POST /users` (admin)
+Request: `{ "fullName", "email", "password", "platformRole"?: "user" | "admin" }` (default `user`; alias transisi `name`/`role` diterima; `owner`/`staff` ditolak `400`).
+`201`: `{ "user": User }`. `400` · `401` · `403` bukan admin · `409` email duplikat.
+
+### `GET /users` (admin)
+Query: `page` (default 1), `limit` (default 20, 1–100), `search` (nama/email, case-insensitive, maks 100 karakter).
+`200`: `{ "items": [User], "page": 1, "limit": 20, "total": 0 }`. `400` · `401` · `403`.
+
+### `GET /users/{id}` (admin)
+`200`: `{ "user": User }`. `400` UUID tidak valid · `401` · `403` · `404`.
+
+### `PATCH /users/{id}` (admin)
+Request: kombinasi `fullName`, `email`, `platformRole` (alias `name`/`role`); minimal satu field. Password/hash dan nilai `owner`/`staff` tidak diterima (`400`).
+`200`: `{ "user": User }`. `400` · `401` · `403` · `404` · `409` email duplikat.
+
+### `DELETE /users/{id}` (admin)
+Menonaktifkan akun (`isActive = false`), data tidak dihapus. `204`. `400` · `401` · `403` · `404`. Akun nonaktif tidak dapat login dan tokennya ditolak.
+
+### Known issues (AXUM-03)
+- Data user masih in-memory; hilang saat proses berhenti (persistensi menyusul AXUM-05).
+- Logout belum mencabut/memblacklist token (JWT stateless).
+- Belum ada provisioning admin awal untuk produksi; admin di-seed lewat repository in-memory di test/lokal.
+- Store membership (`store_members`, role `owner`/`staff`) sudah tersedia di skema (AXUM-04) tetapi belum diimplementasikan di endpoint maupun repository.
+- Endpoint legacy `/auth/register` dan `/auth/login` (store-scoped) tetap memakai kontrak lama di server sinkron.
+
+---
+
 ## Di luar cakupan v1
 - `/asisten-ai` (masih placeholder "SEGERA HADIR" di frontend).
 - Reset/lupa password (halaman placeholder), verifikasi email, manajemen staf/undangan user, upload file, dan notifikasi.

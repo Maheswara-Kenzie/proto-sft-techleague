@@ -5,12 +5,8 @@ use serde_json::{Map, Value, json};
 
 use crate::domain::DomainError;
 use crate::domain::inventory;
-use crate::domain::repository::{
-    row_bool, row_i32, row_i64, row_opt_string, row_string,
-};
-use crate::domain::sales::state::{
-    allowed_payment_transition, allowed_status_transition,
-};
+use crate::domain::repository::{row_bool, row_i32, row_i64, row_opt_string, row_string};
+use crate::domain::sales::state::{allowed_payment_transition, allowed_status_transition};
 
 pub struct NewOrderItem {
     pub product_id: String,
@@ -234,11 +230,9 @@ pub fn create_order(
         let line_total = i64::from(item.quantity)
             .checked_mul(unit_price)
             .ok_or_else(|| DomainError::validation_field("items", "Total item terlalu besar."))?;
-        total_amount = total_amount
-            .checked_add(line_total)
-            .ok_or_else(|| {
-                DomainError::validation_field("items", "Total Pesanan terlalu besar.")
-            })?;
+        total_amount = total_amount.checked_add(line_total).ok_or_else(|| {
+            DomainError::validation_field("items", "Total Pesanan terlalu besar.")
+        })?;
         resolved.push(ResolvedItem {
             product_id: item.product_id.clone(),
             quantity: item.quantity,

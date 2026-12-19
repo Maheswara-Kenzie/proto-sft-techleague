@@ -44,12 +44,21 @@ pub const CATEGORY_CODES: [&str; 6] = [
 pub const MIN_CATEGORIES: i64 = 6;
 
 /// Kolom kritis yang diverifikasi agar skema parsial/versi salah tidak lolos.
-pub const REQUIRED_COLUMNS: [(&str, &str); 24] = [
+pub const REQUIRED_COLUMNS: [(&str, &str); 33] = [
     ("stores", "id"),
     ("stores", "category_id"),
     ("users", "store_id"),
+    ("users", "full_name"),
     ("users", "email"),
     ("users", "password_hash"),
+    ("users", "platform_role"),
+    ("users", "is_active"),
+    ("store_members", "id"),
+    ("store_members", "user_id"),
+    ("store_members", "store_id"),
+    ("store_members", "role"),
+    ("store_members", "created_at"),
+    ("store_members", "updated_at"),
     ("user_sessions", "user_id"),
     ("user_sessions", "token_hash"),
     ("user_sessions", "expires_at"),
@@ -144,8 +153,12 @@ impl SchemaStatus {
 fn make_tls(root_cert: Option<&Path>) -> Result<MakeTlsConnector, DbError> {
     let mut builder = TlsConnector::builder();
     if let Some(path) = root_cert {
-        let bytes = fs::read(path)
-            .map_err(|err| DbError::Tls(format!("gagal membaca sertifikat CA {}: {err}", path.display())))?;
+        let bytes = fs::read(path).map_err(|err| {
+            DbError::Tls(format!(
+                "gagal membaca sertifikat CA {}: {err}",
+                path.display()
+            ))
+        })?;
         let cert = Certificate::from_pem(&bytes)
             .map_err(|err| DbError::Tls(format!("sertifikat CA tidak valid: {err}")))?;
         builder.add_root_certificate(cert);
@@ -186,9 +199,7 @@ pub fn verify_schema(client: &mut Client) -> Result<SchemaStatus, DbError> {
         )
         .map_err(DbError::Query)?;
 
-    let tables_found: i64 = inspection
-        .try_get("tables_found")
-        .map_err(DbError::Query)?;
+    let tables_found: i64 = inspection.try_get("tables_found").map_err(DbError::Query)?;
     let has_categories: bool = inspection
         .try_get("has_categories")
         .map_err(DbError::Query)?;
@@ -209,7 +220,10 @@ pub fn verify_schema(client: &mut Client) -> Result<SchemaStatus, DbError> {
     };
 
     let category_codes_found: i64 = if has_categories {
-        let codes: Vec<String> = CATEGORY_CODES.iter().map(|code| (*code).to_owned()).collect();
+        let codes: Vec<String> = CATEGORY_CODES
+            .iter()
+            .map(|code| (*code).to_owned())
+            .collect();
         let row = client
             .query_one(
                 "SELECT count(*)::bigint AS total FROM store_categories WHERE code = ANY($1)",

@@ -40,10 +40,7 @@ impl PgPool {
         Self {
             inner: Arc::new(PgPoolInner {
                 database_url: database_url.into(),
-                config: PoolConfig {
-                    max_size,
-                    ..config
-                },
+                config: PoolConfig { max_size, ..config },
                 state: Mutex::new(PoolState {
                     idle: Vec::new(),
                     total: 0,
@@ -101,7 +98,9 @@ impl PgPool {
                 .wait_timeout(state, remaining)
                 .map_err(|_| DbError::Config("lock pool rusak".to_owned()))?;
             state = guard;
-            if wait.timed_out() && state.idle.is_empty() && state.total >= self.inner.config.max_size
+            if wait.timed_out()
+                && state.idle.is_empty()
+                && state.total >= self.inner.config.max_size
             {
                 return Err(DbError::PoolTimeout);
             }

@@ -3,6 +3,8 @@
 pub mod error;
 pub mod handlers;
 pub mod http;
+pub mod router;
+pub mod routes;
 mod validate;
 
 use std::collections::VecDeque;
@@ -19,6 +21,7 @@ use crate::auth::{AuthError, JwtService, RateLimiter};
 use crate::config::Config;
 use crate::db::{DbError, PgPool, PoolConfig, PooledClient};
 use crate::logging;
+use crate::users::InMemoryUserRepository;
 
 const DEFAULT_POOL_ACQUIRE_TIMEOUT: Duration = Duration::from_millis(5_000);
 
@@ -29,6 +32,7 @@ pub struct AppState {
     jwt: JwtService,
     allowed_origins: Arc<Vec<String>>,
     rate_limiter: Arc<RateLimiter>,
+    users: Arc<InMemoryUserRepository>,
     http_max_connections: usize,
     http_queue_size: usize,
 }
@@ -56,6 +60,7 @@ impl AppState {
                 crate::config::DEFAULT_AUTH_RATE_LIMIT_MAX,
                 Duration::from_secs(crate::config::DEFAULT_AUTH_RATE_LIMIT_WINDOW_SECS),
             )),
+            users: Arc::new(InMemoryUserRepository::new()),
             http_max_connections: crate::config::DEFAULT_HTTP_MAX_CONNECTIONS,
             http_queue_size: crate::config::DEFAULT_HTTP_QUEUE_SIZE,
         }
@@ -79,6 +84,7 @@ impl AppState {
                 config.auth_rate_limit_max,
                 Duration::from_secs(config.auth_rate_limit_window_secs),
             )),
+            users: Arc::new(InMemoryUserRepository::new()),
             http_max_connections: config.http_max_connections,
             http_queue_size: config.http_queue_size,
         })
@@ -113,12 +119,22 @@ impl AppState {
         &self.pool
     }
 
+    /// Repository pengguna in-memory (AXUM-03). AXUM-05 akan menggantinya.
+    pub fn users(&self) -> &InMemoryUserRepository {
+        &self.users
+    }
+
+    pub fn with_user_repository(mut self, users: Arc<InMemoryUserRepository>) -> Self {
+        self.users = users;
+        self
+    }
+
     /// Ambil koneksi dari pool; kegagalan dipetakan ke envelope API tanpa detail internal.
     pub fn acquire(&self) -> Result<PooledClient, ApiError> {
         self.pool.acquire().map_err(|err| match err {
-            DbError::PoolTimeout => ApiError::service_unavailable(
-                "Server sedang sibuk. Coba lagi beberapa saat lagi.",
-            ),
+            DbError::PoolTimeout => {
+                ApiError::service_unavailable("Server sedang sibuk. Coba lagi beberapa saat lagi.")
+            }
             other => ApiError::internal(format!("database: {other}")),
         })
     }
@@ -130,6 +146,11 @@ impl AppState {
         request: &Request,
     ) -> Result<(), ApiError> {
         let client = request.client_ip.as_deref().unwrap_or("unknown");
+        self.check_rate_limit(operation, client)
+    }
+
+    /// Versi netral transport untuk handler Axum (IP dari `ConnectInfo`).
+    pub fn check_rate_limit(&self, operation: &str, client: &str) -> Result<(), ApiError> {
         let key = format!("{operation}:{client}");
         match self.rate_limiter.check(&key) {
             Ok(()) => Ok(()),
@@ -229,10 +250,12 @@ impl Server {
         for _ in 0..self.state.http_max_connections.max(1) {
             let queue = Arc::clone(&queue);
             let state = self.state.clone();
-            thread::spawn(move || loop {
-                let stream = queue.pop();
-                if let Err(err) = handle_connection(stream, &state) {
-                    logging::warn("http", &format!("koneksi gagal: {err}"));
+            thread::spawn(move || {
+                loop {
+                    let stream = queue.pop();
+                    if let Err(err) = handle_connection(stream, &state) {
+                        logging::warn("http", &format!("koneksi gagal: {err}"));
+                    }
                 }
             });
         }
@@ -277,20 +300,25 @@ impl Server {
 }
 
 fn spawn_session_cleanup(state: AppState) {
-    thread::spawn(move || loop {
-        thread::sleep(Duration::from_secs(3600));
-        match state.pool.acquire() {
-            Ok(mut pooled) => match pooled.client_mut() {
-                Ok(client) => match crate::auth::cleanup_sessions(client) {
-                    Ok(removed) if removed > 0 => {
-                        logging::info("auth", &format!("{removed} sesi kedaluwarsa dibersihkan"));
-                    }
-                    Ok(_) => {}
+    thread::spawn(move || {
+        loop {
+            thread::sleep(Duration::from_secs(3600));
+            match state.pool.acquire() {
+                Ok(mut pooled) => match pooled.client_mut() {
+                    Ok(client) => match crate::auth::cleanup_sessions(client) {
+                        Ok(removed) if removed > 0 => {
+                            logging::info(
+                                "auth",
+                                &format!("{removed} sesi kedaluwarsa dibersihkan"),
+                            );
+                        }
+                        Ok(_) => {}
+                        Err(err) => logging::warn("auth", &format!("cleanup sesi gagal: {err}")),
+                    },
                     Err(err) => logging::warn("auth", &format!("cleanup sesi gagal: {err}")),
                 },
                 Err(err) => logging::warn("auth", &format!("cleanup sesi gagal: {err}")),
-            },
-            Err(err) => logging::warn("auth", &format!("cleanup sesi gagal: {err}")),
+            }
         }
     });
 }
@@ -381,31 +409,21 @@ fn dispatch(state: &AppState, request: &Request) -> Result<Response, ApiError> {
                 .map_err(|err| ApiError::internal(format!("pool: {err}")))?;
             dashboard::dashboard(client, &auth)
         }
-        ("GET", ["products"]) => {
-            with_auth_client(state, request, |client, auth| {
-                products::list(client, auth, request)
-            })
-        }
-        ("POST", ["products"]) => {
-            with_auth_client(state, request, |client, auth| {
-                products::create(client, auth, request)
-            })
-        }
-        ("GET", ["products", id]) => {
-            with_auth_client(state, request, |client, auth| {
-                products::detail(client, auth, id)
-            })
-        }
-        ("PATCH", ["products", id]) => {
-            with_auth_client(state, request, |client, auth| {
-                products::update(client, auth, id, request)
-            })
-        }
-        ("GET", ["inventory"]) => {
-            with_auth_client(state, request, |client, auth| {
-                inventory::list_inventory(client, auth, request)
-            })
-        }
+        ("GET", ["products"]) => with_auth_client(state, request, |client, auth| {
+            products::list(client, auth, request)
+        }),
+        ("POST", ["products"]) => with_auth_client(state, request, |client, auth| {
+            products::create(client, auth, request)
+        }),
+        ("GET", ["products", id]) => with_auth_client(state, request, |client, auth| {
+            products::detail(client, auth, id)
+        }),
+        ("PATCH", ["products", id]) => with_auth_client(state, request, |client, auth| {
+            products::update(client, auth, id, request)
+        }),
+        ("GET", ["inventory"]) => with_auth_client(state, request, |client, auth| {
+            inventory::list_inventory(client, auth, request)
+        }),
         ("POST", ["inventory", product_id, "movements"]) => {
             with_auth_client(state, request, |client, auth| {
                 inventory::create_movement(client, auth, product_id, request)
@@ -416,66 +434,42 @@ fn dispatch(state: &AppState, request: &Request) -> Result<Response, ApiError> {
                 inventory::list_movements(client, auth, product_id, request)
             })
         }
-        ("GET", ["orders"]) => {
-            with_auth_client(state, request, |client, auth| {
-                orders::list(client, auth, request)
-            })
-        }
-        ("POST", ["orders"]) => {
-            with_auth_client(state, request, |client, auth| {
-                orders::create(client, auth, request)
-            })
-        }
-        ("GET", ["orders", id]) => {
-            with_auth_client(state, request, |client, auth| {
-                orders::detail(client, auth, id)
-            })
-        }
-        ("PATCH", ["orders", id]) => {
-            with_auth_client(state, request, |client, auth| {
-                orders::update(client, auth, id, request)
-            })
-        }
-        ("GET", ["qc-sops"]) => {
-            with_auth_client(state, request, |client, auth| {
-                qc::list_sops(client, auth, request)
-            })
-        }
-        ("POST", ["qc-sops"]) => {
-            with_auth_client(state, request, |client, auth| {
-                qc::create_sop(client, auth, request)
-            })
-        }
-        ("GET", ["qc-sops", id]) => {
-            with_auth_client(state, request, |client, auth| {
-                qc::sop_detail(client, auth, id)
-            })
-        }
-        ("PATCH", ["qc-sops", id]) => {
-            with_auth_client(state, request, |client, auth| {
-                qc::update_sop(client, auth, id, request)
-            })
-        }
-        ("GET", ["qc-inspections"]) => {
-            with_auth_client(state, request, |client, auth| {
-                qc::list_inspections(client, auth, request)
-            })
-        }
-        ("POST", ["qc-inspections"]) => {
-            with_auth_client(state, request, |client, auth| {
-                qc::create_inspection(client, auth, request)
-            })
-        }
-        ("GET", ["qc-inspections", id]) => {
-            with_auth_client(state, request, |client, auth| {
-                qc::inspection_detail(client, auth, id)
-            })
-        }
-        ("PATCH", ["qc-inspections", id]) => {
-            with_auth_client(state, request, |client, auth| {
-                qc::update_inspection(client, auth, id, request)
-            })
-        }
+        ("GET", ["orders"]) => with_auth_client(state, request, |client, auth| {
+            orders::list(client, auth, request)
+        }),
+        ("POST", ["orders"]) => with_auth_client(state, request, |client, auth| {
+            orders::create(client, auth, request)
+        }),
+        ("GET", ["orders", id]) => with_auth_client(state, request, |client, auth| {
+            orders::detail(client, auth, id)
+        }),
+        ("PATCH", ["orders", id]) => with_auth_client(state, request, |client, auth| {
+            orders::update(client, auth, id, request)
+        }),
+        ("GET", ["qc-sops"]) => with_auth_client(state, request, |client, auth| {
+            qc::list_sops(client, auth, request)
+        }),
+        ("POST", ["qc-sops"]) => with_auth_client(state, request, |client, auth| {
+            qc::create_sop(client, auth, request)
+        }),
+        ("GET", ["qc-sops", id]) => with_auth_client(state, request, |client, auth| {
+            qc::sop_detail(client, auth, id)
+        }),
+        ("PATCH", ["qc-sops", id]) => with_auth_client(state, request, |client, auth| {
+            qc::update_sop(client, auth, id, request)
+        }),
+        ("GET", ["qc-inspections"]) => with_auth_client(state, request, |client, auth| {
+            qc::list_inspections(client, auth, request)
+        }),
+        ("POST", ["qc-inspections"]) => with_auth_client(state, request, |client, auth| {
+            qc::create_inspection(client, auth, request)
+        }),
+        ("GET", ["qc-inspections", id]) => with_auth_client(state, request, |client, auth| {
+            qc::inspection_detail(client, auth, id)
+        }),
+        ("PATCH", ["qc-inspections", id]) => with_auth_client(state, request, |client, auth| {
+            qc::update_inspection(client, auth, id, request)
+        }),
         ("POST", ["qc-inspections", id, "reinspect"]) => {
             with_auth_client(state, request, |client, auth| {
                 qc::reinspect(client, auth, id)
@@ -491,7 +485,11 @@ fn dispatch(state: &AppState, request: &Request) -> Result<Response, ApiError> {
     }
 }
 
-fn with_auth_client<F>(state: &AppState, request: &Request, handler: F) -> Result<Response, ApiError>
+fn with_auth_client<F>(
+    state: &AppState,
+    request: &Request,
+    handler: F,
+) -> Result<Response, ApiError>
 where
     F: FnOnce(&mut postgres::Client, &crate::auth::AuthContext) -> Result<Response, ApiError>,
 {

@@ -9,11 +9,7 @@ fn is_valid_status(status: &str) -> bool {
 /// Hitung status dari jumlah total check, check terisi, dan check gagal.
 pub fn derive_inspection_status(total: i64, filled: i64, failed: i64) -> &'static str {
     if total > 0 && filled == total {
-        if failed > 0 {
-            "failed"
-        } else {
-            "passed"
-        }
+        if failed > 0 { "failed" } else { "passed" }
     } else if filled > 0 {
         "in_progress"
     } else {

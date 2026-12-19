@@ -14,7 +14,11 @@ use crate::domain::catalog::{self, NewProduct, UpdateProduct};
 
 const MAX_DESCRIPTION_CHARS: usize = 2000;
 
-pub fn list(client: &mut Client, auth: &AuthContext, request: &Request) -> Result<Response, ApiError> {
+pub fn list(
+    client: &mut Client,
+    auth: &AuthContext,
+    request: &Request,
+) -> Result<Response, ApiError> {
     let pagination = Pagination::from_request(request)?;
     let search = request
         .query_param("search")
@@ -35,7 +39,11 @@ pub fn list(client: &mut Client, auth: &AuthContext, request: &Request) -> Resul
     Ok(Response::json(200, body))
 }
 
-pub fn create(client: &mut Client, auth: &AuthContext, request: &Request) -> Result<Response, ApiError> {
+pub fn create(
+    client: &mut Client,
+    auth: &AuthContext,
+    request: &Request,
+) -> Result<Response, ApiError> {
     let object = request.json_object()?;
     let sku = validate_sku(&required_string(&object, "sku", "SKU")?)?;
     let name = required_trimmed_text(&object, "name", "Nama produk", 1, 160)?;
@@ -65,11 +73,7 @@ pub fn create(client: &mut Client, auth: &AuthContext, request: &Request) -> Res
     Ok(Response::json(201, product))
 }
 
-pub fn detail(
-    client: &mut Client,
-    auth: &AuthContext,
-    raw_id: &str,
-) -> Result<Response, ApiError> {
+pub fn detail(client: &mut Client, auth: &AuthContext, raw_id: &str) -> Result<Response, ApiError> {
     let id = validate_uuid(raw_id, "id")?;
     match catalog::product_detail(client, &auth.store_id, &id)? {
         Some(product) => Ok(Response::json(200, product)),

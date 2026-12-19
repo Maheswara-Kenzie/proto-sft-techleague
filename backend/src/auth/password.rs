@@ -44,6 +44,35 @@ pub fn dummy_verify_password(password: &str) {
     }
 }
 
+async fn run_blocking<T, F>(operation: F) -> Result<T, AuthError>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, AuthError> + Send + 'static,
+{
+    tokio::task::spawn_blocking(operation)
+        .await
+        .map_err(|_| AuthError::TaskJoin)?
+}
+
+/// Versi async dari [`hash_password`] agar Argon2 tidak memblokir worker runtime.
+pub async fn hash_password_async(password: String) -> Result<String, AuthError> {
+    run_blocking(move || hash_password(&password)).await
+}
+
+/// Versi async dari [`verify_password`] agar Argon2 tidak memblokir worker runtime.
+pub async fn verify_password_async(password: String, hash: String) -> Result<bool, AuthError> {
+    run_blocking(move || verify_password(&password, &hash)).await
+}
+
+/// Versi async dari [`dummy_verify_password`].
+pub async fn dummy_verify_password_async(password: String) -> Result<(), AuthError> {
+    run_blocking(move || {
+        dummy_verify_password(&password);
+        Ok(())
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

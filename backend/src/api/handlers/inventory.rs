@@ -5,8 +5,8 @@ use postgres::Client;
 use crate::api::error::ApiError;
 use crate::api::http::{Request, Response};
 use crate::api::validate::{
-    Pagination, optional_nullable_string_limited, parse_bool_query, required_i64,
-    required_string, validate_uuid,
+    Pagination, optional_nullable_string_limited, parse_bool_query, required_i64, required_string,
+    validate_uuid,
 };
 use crate::auth::AuthContext;
 use crate::domain::inventory::{self, MovementInput};
@@ -45,8 +45,8 @@ pub fn create_movement(
     let delta_raw = required_i64(&object, "delta", "Delta stok")?;
     let delta = inventory::validate_delta(delta_raw)?;
     let reason = required_string(&object, "reason", "Alasan")?;
-    let note = optional_nullable_string_limited(&object, "note", "Catatan", MAX_NOTE_CHARS)?
-        .flatten();
+    let note =
+        optional_nullable_string_limited(&object, "note", "Catatan", MAX_NOTE_CHARS)?.flatten();
 
     let body = inventory::create_movement(
         client,

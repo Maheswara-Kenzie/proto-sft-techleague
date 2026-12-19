@@ -84,13 +84,11 @@ impl Request {
             .find(|byte| !byte.is_ascii_whitespace())
             .copied();
         if first != Some(b'{') {
-            return Err(ApiError::validation(
-                if first == Some(b'[') {
-                    "Body harus berupa objek JSON."
-                } else {
-                    "Body harus berupa JSON yang valid."
-                },
-            ));
+            return Err(ApiError::validation(if first == Some(b'[') {
+                "Body harus berupa objek JSON."
+            } else {
+                "Body harus berupa JSON yang valid."
+            }));
         }
         let parsed: UniqueJsonObject = serde_json::from_slice(&self.body).map_err(|err| {
             if err.to_string().contains("key-duplikat") {

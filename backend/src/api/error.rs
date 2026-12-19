@@ -3,6 +3,9 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use axum::Json;
+use axum::http::{HeaderName, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response as AxumResponse};
 use serde_json::{Map, Value, json};
 
 use crate::api::http::Response;
@@ -17,7 +20,7 @@ pub struct ApiError {
     code: &'static str,
     message: String,
     fields: Option<BTreeMap<String, String>>,
-    log_detail: Option<String>,
+    log_detail: Option<Box<str>>,
     headers: Vec<(String, String)>,
 }
 
@@ -118,7 +121,7 @@ impl ApiError {
             code: "INTERNAL_ERROR",
             message: "Terjadi kesalahan pada server.".to_owned(),
             fields: None,
-            log_detail: Some(detail.into()),
+            log_detail: Some(detail.into().into_boxed_str()),
             headers: Vec::new(),
         }
     }
@@ -135,6 +138,14 @@ impl ApiError {
         if let Some(detail) = &self.log_detail {
             logging::error("api", detail);
         }
+        let mut response = Response::json(self.status, self.error_value());
+        for (name, value) in &self.headers {
+            response = response.with_header(name, value);
+        }
+        response
+    }
+
+    fn error_value(&self) -> Value {
         let mut error = Map::new();
         error.insert("code".to_owned(), Value::String(self.code.to_owned()));
         error.insert("message".to_owned(), Value::String(self.message.clone()));
@@ -145,9 +156,25 @@ impl ApiError {
                 .collect();
             error.insert("fields".to_owned(), Value::Object(map));
         }
-        let mut response = Response::json(self.status, json!({ "error": Value::Object(error) }));
+        json!({ "error": Value::Object(error) })
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> AxumResponse {
+        if let Some(detail) = &self.log_detail {
+            logging::error("api", detail);
+        }
+        let status = StatusCode::from_u16(self.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+        let mut response = (status, Json(self.error_value())).into_response();
         for (name, value) in &self.headers {
-            response = response.with_header(name, value);
+            let (Ok(name), Ok(value)) = (
+                HeaderName::from_bytes(name.as_bytes()),
+                HeaderValue::from_str(value),
+            ) else {
+                continue;
+            };
+            response.headers_mut().insert(name, value);
         }
         response
     }

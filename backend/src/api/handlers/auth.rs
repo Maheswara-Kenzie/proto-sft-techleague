@@ -51,11 +51,7 @@ pub fn register(state: &AppState, request: &Request) -> Result<Response, ApiErro
 
     Ok(Response::json(
         201,
-        session_json(
-            &result.token,
-            &result.expires_at,
-            &result.context,
-        ),
+        session_json(&result.token, &result.expires_at, &result.context),
     ))
 }
 
@@ -93,11 +89,7 @@ pub fn login(state: &AppState, request: &Request) -> Result<Response, ApiError> 
 
     Ok(Response::json(
         200,
-        session_json(
-            &result.token,
-            &result.expires_at,
-            &result.context,
-        ),
+        session_json(&result.token, &result.expires_at, &result.context),
     ))
 }
 

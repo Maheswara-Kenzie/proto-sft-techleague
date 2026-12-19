@@ -37,7 +37,8 @@ impl RateLimiter {
             Err(poisoned) => poisoned.into_inner(),
         };
         if buckets.len() >= MAX_TRACKED_KEYS {
-            buckets.retain(|_, bucket| now.saturating_duration_since(bucket.started_at) < self.window);
+            buckets
+                .retain(|_, bucket| now.saturating_duration_since(bucket.started_at) < self.window);
         }
         let bucket = buckets.entry(key.to_owned()).or_insert(Bucket {
             started_at: now,
@@ -68,7 +69,11 @@ mod tests {
         let limiter = RateLimiter::new(2, Duration::from_secs(60));
         let start = Instant::now();
         assert!(limiter.check_at("ip:login", start).is_ok());
-        assert!(limiter.check_at("ip:login", start + Duration::from_secs(1)).is_ok());
+        assert!(
+            limiter
+                .check_at("ip:login", start + Duration::from_secs(1))
+                .is_ok()
+        );
         let retry = limiter
             .check_at("ip:login", start + Duration::from_secs(2))
             .expect_err("percobaan ketiga harus ditolak");

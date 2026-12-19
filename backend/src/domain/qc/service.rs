@@ -6,9 +6,7 @@ use postgres::{Client, GenericClient, Row};
 use serde_json::{Map, Value, json};
 
 use crate::domain::DomainError;
-use crate::domain::qc::state::{
-    can_reinspect, can_update_inspection, derive_inspection_status,
-};
+use crate::domain::qc::state::{can_reinspect, can_update_inspection, derive_inspection_status};
 use crate::domain::repository::{
     row_bool, row_i32, row_i64, row_opt_bool, row_opt_string, row_string,
 };
@@ -109,8 +107,14 @@ fn fetch_sop_detail<C: GenericClient>(
         }));
     }
     object.insert("items".to_owned(), Value::Array(item_values));
-    object.insert("createdAt".to_owned(), json!(row_string(&row, "created_at")?));
-    object.insert("updatedAt".to_owned(), json!(row_string(&row, "updated_at")?));
+    object.insert(
+        "createdAt".to_owned(),
+        json!(row_string(&row, "created_at")?),
+    );
+    object.insert(
+        "updatedAt".to_owned(),
+        json!(row_string(&row, "updated_at")?),
+    );
     Ok(Some(Value::Object(object)))
 }
 
@@ -163,7 +167,11 @@ pub fn list_sops(
     }))
 }
 
-pub fn create_sop(client: &mut Client, store_id: &str, input: NewSop) -> Result<Value, DomainError> {
+pub fn create_sop(
+    client: &mut Client,
+    store_id: &str,
+    input: NewSop,
+) -> Result<Value, DomainError> {
     let mut tx = client.transaction().map_err(DomainError::from)?;
     if let Some(product_id) = &input.product_id {
         let exists = tx

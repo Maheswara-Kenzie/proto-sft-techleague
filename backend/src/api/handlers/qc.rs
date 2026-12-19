@@ -10,10 +10,10 @@ use crate::api::validate::{
     required_string, required_trimmed_text, validate_uuid,
 };
 use crate::auth::AuthContext;
+use crate::domain::qc::INSPECTION_STATUSES;
 use crate::domain::qc::service::{
     self, CheckUpdate, NewInspection, NewSop, UpdateInspection, UpdateSop,
 };
-use crate::domain::qc::INSPECTION_STATUSES;
 
 const MAX_DESCRIPTION_CHARS: usize = 2000;
 const MAX_INSPECTION_NOTES_CHARS: usize = 2000;
@@ -277,12 +277,8 @@ pub fn update_inspection(
     let inspection_id = validate_uuid(raw_id, "id")?;
     let object = request.json_object()?;
 
-    let notes = optional_nullable_string_limited(
-        &object,
-        "notes",
-        "Catatan",
-        MAX_INSPECTION_NOTES_CHARS,
-    )?;
+    let notes =
+        optional_nullable_string_limited(&object, "notes", "Catatan", MAX_INSPECTION_NOTES_CHARS)?;
 
     let mut checks = Vec::new();
     if let Some(checks_value) = object.get("checks") {
@@ -309,13 +305,12 @@ pub fn update_inspection(
                 }
             };
             let id = validate_uuid(&id_raw, "checks")?;
-            let passed = required_bool(check_object, "passed", "passed")
-                .map_err(|_| {
-                    ApiError::validation_field(
-                        "checks",
-                        "Setiap check harus memiliki passed berupa boolean.",
-                    )
-                })?;
+            let passed = required_bool(check_object, "passed", "passed").map_err(|_| {
+                ApiError::validation_field(
+                    "checks",
+                    "Setiap check harus memiliki passed berupa boolean.",
+                )
+            })?;
             let note = optional_nullable_string_limited(
                 check_object,
                 "note",

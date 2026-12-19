@@ -16,7 +16,11 @@ use crate::domain::sales::{is_valid_order_status, is_valid_payment_status};
 const MAX_ADDRESS_CHARS: usize = 500;
 const MAX_NOTES_CHARS: usize = 1000;
 
-pub fn list(client: &mut Client, auth: &AuthContext, request: &Request) -> Result<Response, ApiError> {
+pub fn list(
+    client: &mut Client,
+    auth: &AuthContext,
+    request: &Request,
+) -> Result<Response, ApiError> {
     let pagination = Pagination::from_request(request)?;
     let status = match request.query_param("status") {
         Some(value) if is_valid_order_status(value) => Some(value.to_owned()),
@@ -57,7 +61,11 @@ pub fn list(client: &mut Client, auth: &AuthContext, request: &Request) -> Resul
     Ok(Response::json(200, body))
 }
 
-pub fn create(client: &mut Client, auth: &AuthContext, request: &Request) -> Result<Response, ApiError> {
+pub fn create(
+    client: &mut Client,
+    auth: &AuthContext,
+    request: &Request,
+) -> Result<Response, ApiError> {
     let object = request.json_object()?;
     let customer_name = required_trimmed_text(&object, "customerName", "Nama pelanggan", 1, 120)?;
     let customer_phone = match optional_nullable_string_limited(
@@ -163,11 +171,7 @@ pub fn create(client: &mut Client, auth: &AuthContext, request: &Request) -> Res
     Ok(Response::json(201, order))
 }
 
-pub fn detail(
-    client: &mut Client,
-    auth: &AuthContext,
-    raw_id: &str,
-) -> Result<Response, ApiError> {
+pub fn detail(client: &mut Client, auth: &AuthContext, raw_id: &str) -> Result<Response, ApiError> {
     let order_id = validate_uuid(raw_id, "id")?;
     match service::order_detail(client, &auth.store_id, &order_id)? {
         Some(order) => Ok(Response::json(200, order)),
@@ -208,8 +212,7 @@ pub fn update(
     } else {
         None
     };
-    let notes =
-        optional_nullable_string_limited(&object, "notes", "Catatan", MAX_NOTES_CHARS)?;
+    let notes = optional_nullable_string_limited(&object, "notes", "Catatan", MAX_NOTES_CHARS)?;
 
     let order = service::update_order(
         client,

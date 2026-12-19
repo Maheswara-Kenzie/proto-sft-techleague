@@ -2,10 +2,10 @@
 
 use postgres::Client;
 
+use crate::auth::AuthContext;
 use crate::auth::password::{dummy_verify_password, hash_password, verify_password};
 use crate::auth::store::{self, LoginUser};
 use crate::auth::token::{JwtService, hash_session_token};
-use crate::auth::AuthContext;
 use crate::domain::DomainError;
 
 pub struct RegisterInput {
@@ -62,15 +62,16 @@ pub fn register(
     let password_hash = hash_password(&input.password).map_err(internal)?;
 
     let mut tx = client.transaction().map_err(internal)?;
-    let Some(category) = store::find_category_by_code(&mut tx, &input.category_code)
-        .map_err(internal)?
+    let Some(category) =
+        store::find_category_by_code(&mut tx, &input.category_code).map_err(internal)?
     else {
         return Err(DomainError::validation_field(
             "storeCategoryCode",
             "Kategori toko tidak valid.",
         ));
     };
-    let store_id = store::insert_store(&mut tx, &input.store_name, category.id).map_err(internal)?;
+    let store_id =
+        store::insert_store(&mut tx, &input.store_name, category.id).map_err(internal)?;
     let user_id = match store::insert_user(
         &mut tx,
         &store_id,
@@ -152,7 +153,12 @@ pub fn session_for_claims(
     claims: &crate::auth::JwtClaims,
 ) -> Result<AuthContext, DomainError> {
     let token_hash = hash_session_token(token);
-    store::find_active_session(client, &token_hash, &claims.sub, &claims.store_id)
+    // Endpoint store-scoped hanya menerima token yang memuat toko.
+    let store_id = claims
+        .store_id
+        .as_deref()
+        .ok_or_else(|| DomainError::unauthenticated("Token tidak valid atau sudah berakhir."))?;
+    store::find_active_session(client, &token_hash, &claims.sub, store_id)
         .map_err(internal)?
         .ok_or_else(|| DomainError::unauthenticated("Sesi tidak valid atau sudah berakhir."))
 }
