@@ -9,6 +9,7 @@ pub mod dto;
 pub mod password;
 pub mod rate_limit;
 pub mod service;
+pub mod session;
 pub mod store;
 pub mod token;
 
@@ -18,7 +19,9 @@ pub use password::{
 };
 pub use rate_limit::RateLimiter;
 pub use service::{AuthenticatedUser, cleanup_sessions};
-pub use token::{IssuedToken, JwtClaims, JwtService, hash_session_token, unix_now};
+pub use token::{
+    IssuedToken, JwtClaims, JwtService, generate_refresh_token, hash_session_token, unix_now,
+};
 
 /// Konteks user+toko terautentikasi; tidak bergantung pada tipe HTTP.
 #[derive(Debug, Clone)]

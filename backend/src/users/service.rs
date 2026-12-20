@@ -42,7 +42,7 @@ fn hash_error(err: crate::auth::AuthError) -> DomainError {
     DomainError::internal(format!("gagal meng-hash password: {err}"))
 }
 
-pub async fn create_user<R: UserRepository>(
+pub async fn create_user<R: UserRepository + ?Sized>(
     repo: &R,
     input: CreateUserInput,
 ) -> Result<User, DomainError> {
@@ -63,7 +63,7 @@ pub async fn create_user<R: UserRepository>(
     .map_err(map_repository_error)
 }
 
-pub async fn list_users<R: UserRepository>(
+pub async fn list_users<R: UserRepository + ?Sized>(
     repo: &R,
     input: ListUsersInput,
 ) -> Result<UserPage, DomainError> {
@@ -98,14 +98,14 @@ pub async fn list_users<R: UserRepository>(
     .map_err(map_repository_error)
 }
 
-pub async fn get_user<R: UserRepository>(repo: &R, id: &str) -> Result<User, DomainError> {
+pub async fn get_user<R: UserRepository + ?Sized>(repo: &R, id: &str) -> Result<User, DomainError> {
     repo.find_by_id(id)
         .await
         .map_err(map_repository_error)?
         .ok_or_else(|| DomainError::not_found("Pengguna tidak ditemukan."))
 }
 
-pub async fn update_user<R: UserRepository>(
+pub async fn update_user<R: UserRepository + ?Sized>(
     repo: &R,
     id: &str,
     input: UpdateUserInput,
@@ -135,7 +135,10 @@ pub async fn update_user<R: UserRepository>(
         .ok_or_else(|| DomainError::not_found("Pengguna tidak ditemukan."))
 }
 
-pub async fn deactivate_user<R: UserRepository>(repo: &R, id: &str) -> Result<(), DomainError> {
+pub async fn deactivate_user<R: UserRepository + ?Sized>(
+    repo: &R,
+    id: &str,
+) -> Result<(), DomainError> {
     if repo.deactivate(id).await.map_err(map_repository_error)? {
         Ok(())
     } else {

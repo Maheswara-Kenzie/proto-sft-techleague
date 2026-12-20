@@ -38,7 +38,7 @@ fn verify_error(err: super::AuthError) -> DomainError {
 }
 
 /// Registrasi publik: platform role selalu `user` dan akun langsung aktif.
-pub async fn register<R: UserRepository>(
+pub async fn register<R: UserRepository + ?Sized>(
     repo: &R,
     input: RegisterInput,
 ) -> Result<User, DomainError> {
@@ -60,7 +60,7 @@ pub async fn register<R: UserRepository>(
 }
 
 /// Login dengan respons generik agar keberadaan akun tidak terbocorkan.
-pub async fn login<R: UserRepository>(
+pub async fn login<R: UserRepository + ?Sized>(
     repo: &R,
     jwt: &JwtService,
     input: LoginInput,

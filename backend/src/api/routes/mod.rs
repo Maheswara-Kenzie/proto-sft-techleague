@@ -1,6 +1,8 @@
 //! Rute API v1 di router Axum (bertahap dari server sinkron legacy).
 
 pub mod auth;
+pub mod cookie;
+pub mod cors;
 pub mod extract;
 pub mod users;
 
@@ -16,6 +18,7 @@ pub fn api_v1_routes() -> Router<AppState> {
         .route("/auth/login", post(auth::login))
         .route("/auth/me", get(auth::me))
         .route("/auth/logout", post(auth::logout))
+        .route("/auth/refresh", post(auth::refresh))
         .route("/users", get(users::list).post(users::create))
         .route(
             "/users/{id}",

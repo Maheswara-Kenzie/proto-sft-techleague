@@ -5,9 +5,15 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::future::Future;
+use std::pin::Pin;
 use std::sync::{Mutex, MutexGuard};
 
 use super::model::{NewUser, UpdateUser, User, UserListQuery, UserPage, timestamp_now};
+
+/// Future boxed agar `UserRepository` bisa dipakai sebagai trait object
+/// (`Arc<dyn UserRepository>`) di `AppState`.
+pub type RepositoryFuture<'a, T> =
+    Pin<Box<dyn Future<Output = Result<T, RepositoryError>> + Send + 'a>>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RepositoryError {
@@ -27,33 +33,20 @@ impl fmt::Display for RepositoryError {
 
 impl std::error::Error for RepositoryError {}
 
-/// Kontrak repository pengguna. Method mengembalikan future `Send` agar aman
-/// dipakai di handler Axum; implementasi SQLx tinggal mengganti isi.
-pub trait UserRepository {
-    fn find_by_email(
-        &self,
-        email: &str,
-    ) -> impl Future<Output = Result<Option<User>, RepositoryError>> + Send;
+/// Kontrak repository pengguna. Method mengembalikan future boxed `Send` agar
+/// aman dipakai di handler Axum dan sebagai trait object.
+pub trait UserRepository: Send + Sync {
+    fn find_by_email(&self, email: &str) -> RepositoryFuture<'_, Option<User>>;
 
-    fn find_by_id(
-        &self,
-        id: &str,
-    ) -> impl Future<Output = Result<Option<User>, RepositoryError>> + Send;
+    fn find_by_id(&self, id: &str) -> RepositoryFuture<'_, Option<User>>;
 
-    fn create(&self, user: NewUser) -> impl Future<Output = Result<User, RepositoryError>> + Send;
+    fn create(&self, user: NewUser) -> RepositoryFuture<'_, User>;
 
-    fn list(
-        &self,
-        query: UserListQuery,
-    ) -> impl Future<Output = Result<UserPage, RepositoryError>> + Send;
+    fn list(&self, query: UserListQuery) -> RepositoryFuture<'_, UserPage>;
 
-    fn update(
-        &self,
-        id: &str,
-        update: UpdateUser,
-    ) -> impl Future<Output = Result<Option<User>, RepositoryError>> + Send;
+    fn update(&self, id: &str, update: UpdateUser) -> RepositoryFuture<'_, Option<User>>;
 
-    fn deactivate(&self, id: &str) -> impl Future<Output = Result<bool, RepositoryError>> + Send;
+    fn deactivate(&self, id: &str) -> RepositoryFuture<'_, bool>;
 }
 
 /// Repository sementara berbasis memori; data hilang saat proses berhenti.
@@ -81,105 +74,121 @@ impl InMemoryUserRepository {
 }
 
 impl UserRepository for InMemoryUserRepository {
-    async fn find_by_email(&self, email: &str) -> Result<Option<User>, RepositoryError> {
-        let users = self.lock();
-        Ok(users.values().find(|user| user.email == email).cloned())
-    }
-
-    async fn find_by_id(&self, id: &str) -> Result<Option<User>, RepositoryError> {
-        let users = self.lock();
-        Ok(users.get(id).cloned())
-    }
-
-    async fn create(&self, user: NewUser) -> Result<User, RepositoryError> {
-        let id = generate_uuid_v4()?;
-        let mut users = self.lock();
-        if users.values().any(|existing| existing.email == user.email) {
-            return Err(RepositoryError::DuplicateEmail);
-        }
-        let now = timestamp_now();
-        let user = User {
-            id,
-            full_name: user.full_name,
-            email: user.email,
-            password_hash: user.password_hash,
-            platform_role: user.platform_role,
-            is_active: true,
-            created_at: now.clone(),
-            updated_at: now,
-        };
-        users.insert(user.id.clone(), user.clone());
-        Ok(user)
-    }
-
-    async fn list(&self, query: UserListQuery) -> Result<UserPage, RepositoryError> {
-        let users = self.lock();
-        let needle = query
-            .search
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(str::to_lowercase);
-        let mut items: Vec<User> = users
-            .values()
-            .filter(|user| match &needle {
-                Some(needle) => {
-                    user.full_name.to_lowercase().contains(needle)
-                        || user.email.contains(needle.as_str())
-                }
-                None => true,
-            })
-            .cloned()
-            .collect();
-        items.sort_by(|a, b| a.id.cmp(&b.id));
-        let total = items.len();
-        let offset = u64::from(query.page.saturating_sub(1)) * u64::from(query.limit);
-        let items = items
-            .into_iter()
-            .skip(offset as usize)
-            .take(query.limit as usize)
-            .collect();
-        Ok(UserPage {
-            items,
-            total,
-            page: query.page,
-            limit: query.limit,
+    fn find_by_email(&self, email: &str) -> RepositoryFuture<'_, Option<User>> {
+        let email = email.to_owned();
+        Box::pin(async move {
+            let users = self.lock();
+            Ok(users.values().find(|user| user.email == email).cloned())
         })
     }
 
-    async fn update(&self, id: &str, update: UpdateUser) -> Result<Option<User>, RepositoryError> {
-        let mut users = self.lock();
-        if let Some(email) = &update.email
-            && users
-                .values()
-                .any(|existing| existing.id != id && existing.email == *email)
-        {
-            return Err(RepositoryError::DuplicateEmail);
-        }
-        let Some(user) = users.get_mut(id) else {
-            return Ok(None);
-        };
-        if let Some(full_name) = update.full_name {
-            user.full_name = full_name;
-        }
-        if let Some(email) = update.email {
-            user.email = email;
-        }
-        if let Some(platform_role) = update.platform_role {
-            user.platform_role = platform_role;
-        }
-        user.updated_at = timestamp_now();
-        Ok(Some(user.clone()))
+    fn find_by_id(&self, id: &str) -> RepositoryFuture<'_, Option<User>> {
+        let id = id.to_owned();
+        Box::pin(async move {
+            let users = self.lock();
+            Ok(users.get(&id).cloned())
+        })
     }
 
-    async fn deactivate(&self, id: &str) -> Result<bool, RepositoryError> {
-        let mut users = self.lock();
-        let Some(user) = users.get_mut(id) else {
-            return Ok(false);
-        };
-        user.is_active = false;
-        user.updated_at = timestamp_now();
-        Ok(true)
+    fn create(&self, user: NewUser) -> RepositoryFuture<'_, User> {
+        Box::pin(async move {
+            let id = generate_uuid_v4()?;
+            let mut users = self.lock();
+            if users.values().any(|existing| existing.email == user.email) {
+                return Err(RepositoryError::DuplicateEmail);
+            }
+            let now = timestamp_now();
+            let user = User {
+                id,
+                full_name: user.full_name,
+                email: user.email,
+                password_hash: user.password_hash,
+                platform_role: user.platform_role,
+                is_active: true,
+                created_at: now.clone(),
+                updated_at: now,
+            };
+            users.insert(user.id.clone(), user.clone());
+            Ok(user)
+        })
+    }
+
+    fn list(&self, query: UserListQuery) -> RepositoryFuture<'_, UserPage> {
+        Box::pin(async move {
+            let users = self.lock();
+            let needle = query
+                .search
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_lowercase);
+            let mut items: Vec<User> = users
+                .values()
+                .filter(|user| match &needle {
+                    Some(needle) => {
+                        user.full_name.to_lowercase().contains(needle)
+                            || user.email.contains(needle.as_str())
+                    }
+                    None => true,
+                })
+                .cloned()
+                .collect();
+            items.sort_by(|a, b| a.id.cmp(&b.id));
+            let total = items.len();
+            let offset = u64::from(query.page.saturating_sub(1)) * u64::from(query.limit);
+            let items = items
+                .into_iter()
+                .skip(offset as usize)
+                .take(query.limit as usize)
+                .collect();
+            Ok(UserPage {
+                items,
+                total,
+                page: query.page,
+                limit: query.limit,
+            })
+        })
+    }
+
+    fn update(&self, id: &str, update: UpdateUser) -> RepositoryFuture<'_, Option<User>> {
+        let id = id.to_owned();
+        Box::pin(async move {
+            let mut users = self.lock();
+            if let Some(email) = &update.email
+                && users
+                    .values()
+                    .any(|existing| existing.id != id && existing.email == *email)
+            {
+                return Err(RepositoryError::DuplicateEmail);
+            }
+            let Some(user) = users.get_mut(&id) else {
+                return Ok(None);
+            };
+            if let Some(full_name) = update.full_name {
+                user.full_name = full_name;
+            }
+            if let Some(email) = update.email {
+                user.email = email;
+            }
+            if let Some(platform_role) = update.platform_role {
+                user.platform_role = platform_role;
+            }
+            user.updated_at = timestamp_now();
+            Ok(Some(user.clone()))
+        })
+    }
+
+    fn deactivate(&self, id: &str) -> RepositoryFuture<'_, bool> {
+        let id = id.to_owned();
+        Box::pin(async move {
+            let mut users = self.lock();
+            let Some(user) = users.get_mut(&id) else {
+                return Ok(false);
+            };
+            user.is_active = false;
+            user.updated_at = timestamp_now();
+            Ok(true)
+        })
     }
 }
 

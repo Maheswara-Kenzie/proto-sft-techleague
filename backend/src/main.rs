@@ -4,9 +4,12 @@
 
 use std::net::SocketAddr;
 use std::process::ExitCode;
+use std::sync::Arc;
 
 use tech_league_backend::api::{AppState, router};
-use tech_league_backend::{auth, config::Config, db, logging};
+use tech_league_backend::config::Config;
+use tech_league_backend::db::sqlx_pool::{SqlxPool, SqlxPoolConfig};
+use tech_league_backend::{auth, db, logging};
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -25,9 +28,16 @@ async fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     logging::init(config.log_level);
 
     let bind_addr = config.bind_addr;
-    // Driver `postgres` sinkron membuat runtime Tokio internal sendiri; jalankan
-    // seluruh inisialisasi blocking di thread terpisah agar tidak panik di dalam runtime.
-    let state = tokio::task::spawn_blocking(move || init_state(&config)).await??;
+    // Driver `postgres` sinkron membuat runtime Tokio internal sendiri; verifikasi
+    // skema dijalankan di thread terpisah agar tidak panik di dalam runtime.
+    let db_config = config.clone();
+    tokio::task::spawn_blocking(move || verify_database(&db_config)).await??;
+
+    // Pool SQLx bersama (AXUM-06); gagal startup bila TLS/koneksi database gagal.
+    let pool_config = SqlxPoolConfig::from_config(&config)?;
+    let sqlx_pool = SqlxPool::connect(pool_config).await?;
+    sqlx_pool.health_check().await?;
+    let state = AppState::from_config(&config, Arc::new(sqlx_pool))?;
     let app = router::build_router(state);
 
     let listener = tokio::net::TcpListener::bind(bind_addr).await?;
@@ -54,7 +64,7 @@ async fn shutdown_signal() {
     logging::info("http", "sinyal berhenti diterima; server Axum berhenti");
 }
 
-fn init_state(config: &Config) -> Result<AppState, Box<dyn std::error::Error + Send + Sync>> {
+fn verify_database(config: &Config) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut client = db::connect_with_tls(
         &config.database_url,
         config.database_ssl_root_cert.as_deref(),
@@ -73,7 +83,6 @@ fn init_state(config: &Config) -> Result<AppState, Box<dyn std::error::Error + S
         &format!("terhubung ke PostgreSQL ({})", status.summary()),
     );
     drop(client);
-
     auth::warm_dummy_password_hash();
-    Ok(AppState::from_config(config)?)
+    Ok(())
 }

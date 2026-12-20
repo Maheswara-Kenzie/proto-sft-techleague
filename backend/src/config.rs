@@ -19,6 +19,7 @@ pub const DEFAULT_HTTP_MAX_CONNECTIONS: usize = 64;
 pub const DEFAULT_HTTP_QUEUE_SIZE: usize = 64;
 pub const DEFAULT_AUTH_RATE_LIMIT_MAX: usize = 10;
 pub const DEFAULT_AUTH_RATE_LIMIT_WINDOW_SECS: u64 = 60;
+pub const DEFAULT_REFRESH_TOKEN_TTL_DAYS: u64 = 30;
 
 /// Konfigurasi runtime. `Debug` menyamarkan kredensial database dan JWT secret.
 #[derive(Clone, PartialEq, Eq)]
@@ -35,6 +36,8 @@ pub struct Config {
     pub http_queue_size: usize,
     pub auth_rate_limit_max: usize,
     pub auth_rate_limit_window_secs: u64,
+    pub refresh_token_ttl_secs: u64,
+    pub cookie_secure: bool,
     pub log_level: LogLevel,
 }
 
@@ -56,6 +59,8 @@ impl fmt::Debug for Config {
                 "auth_rate_limit_window_secs",
                 &self.auth_rate_limit_window_secs,
             )
+            .field("refresh_token_ttl_secs", &self.refresh_token_ttl_secs)
+            .field("cookie_secure", &self.cookie_secure)
             .field("log_level", &self.log_level)
             .finish()
     }
@@ -70,6 +75,7 @@ pub enum ConfigError {
     InvalidBindAddress(String),
     InvalidAllowedOrigin(String),
     InvalidPositiveInteger { name: &'static str, raw: String },
+    InvalidBoolean { name: &'static str, raw: String },
     InvalidLogLevel(String),
 }
 
@@ -95,6 +101,9 @@ impl fmt::Display for ConfigError {
                     f,
                     "{name} tidak valid: {raw:?} (harus bilangan bulat positif)"
                 )
+            }
+            Self::InvalidBoolean { name, raw } => {
+                write!(f, "{name} tidak valid: {raw:?} (gunakan true/false)")
             }
             Self::InvalidLogLevel(raw) => {
                 write!(
@@ -192,6 +201,14 @@ impl Config {
             1,
             86_400,
         )?;
+        let refresh_token_ttl_days = parse_positive_u64(
+            "REFRESH_TOKEN_TTL_DAYS",
+            lookup("REFRESH_TOKEN_TTL_DAYS"),
+            DEFAULT_REFRESH_TOKEN_TTL_DAYS,
+            1,
+            365,
+        )?;
+        let cookie_secure = parse_bool("COOKIE_SECURE", lookup("COOKIE_SECURE"), false)?;
         let log_level = match lookup("LOG_LEVEL") {
             None => LogLevel::Info,
             Some(raw) => LogLevel::parse(&raw).ok_or(ConfigError::InvalidLogLevel(raw))?,
@@ -214,6 +231,8 @@ impl Config {
             http_queue_size,
             auth_rate_limit_max,
             auth_rate_limit_window_secs,
+            refresh_token_ttl_secs: refresh_token_ttl_days * 24 * 60 * 60,
+            cookie_secure,
             log_level,
         })
     }
@@ -318,6 +337,20 @@ fn parse_positive_usize(
     Ok(parsed as usize)
 }
 
+fn parse_bool(name: &'static str, raw: Option<String>, default: bool) -> Result<bool, ConfigError> {
+    let Some(raw) = raw.map(|value| value.trim().to_owned()) else {
+        return Ok(default);
+    };
+    if raw.is_empty() {
+        return Ok(default);
+    }
+    match raw.to_ascii_lowercase().as_str() {
+        "true" | "1" => Ok(true),
+        "false" | "0" => Ok(false),
+        _ => Err(ConfigError::InvalidBoolean { name, raw }),
+    }
+}
+
 /// Samarkan password pada URL PostgreSQL agar aman ditampilkan di log/error.
 pub fn redact_database_url(url: &str) -> String {
     let Some((scheme, rest)) = url.split_once("://") else {
@@ -383,6 +416,11 @@ mod tests {
         assert_eq!(config.jwt_ttl_secs, DEFAULT_JWT_TTL_SECS);
         assert_eq!(config.allowed_origins.len(), 2);
         assert_eq!(config.http_max_connections, DEFAULT_HTTP_MAX_CONNECTIONS);
+        assert_eq!(
+            config.refresh_token_ttl_secs,
+            DEFAULT_REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60
+        );
+        assert!(!config.cookie_secure);
         assert_eq!(config.log_level, LogLevel::Info);
     }
 
@@ -398,6 +436,8 @@ mod tests {
             ),
             ("JWT_TTL_HOURS", "12"),
             ("DATABASE_POOL_SIZE", "4"),
+            ("REFRESH_TOKEN_TTL_DAYS", "7"),
+            ("COOKIE_SECURE", "true"),
             ("LOG_LEVEL", "debug"),
         ])
         .expect("config valid");
@@ -409,6 +449,8 @@ mod tests {
         );
         assert_eq!(config.jwt_ttl_secs, 12 * 3600);
         assert_eq!(config.database_pool_size, 4);
+        assert_eq!(config.refresh_token_ttl_secs, 7 * 24 * 60 * 60);
+        assert!(config.cookie_secure);
         assert_eq!(config.log_level, LogLevel::Debug);
     }
 
@@ -455,6 +497,31 @@ mod tests {
     fn rejects_invalid_bind_address() {
         let result = config_from(&[("HOST", "host dengan spasi"), ("PORT", "8080")]);
         assert!(matches!(result, Err(ConfigError::InvalidBindAddress(_))));
+    }
+
+    #[test]
+    fn rejects_invalid_boolean_and_refresh_ttl() {
+        assert!(matches!(
+            config_from(&[("COOKIE_SECURE", "mungkin")]),
+            Err(ConfigError::InvalidBoolean {
+                name: "COOKIE_SECURE",
+                ..
+            })
+        ));
+        assert!(matches!(
+            config_from(&[("REFRESH_TOKEN_TTL_DAYS", "0")]),
+            Err(ConfigError::InvalidPositiveInteger {
+                name: "REFRESH_TOKEN_TTL_DAYS",
+                ..
+            })
+        ));
+        assert!(matches!(
+            config_from(&[("REFRESH_TOKEN_TTL_DAYS", "366")]),
+            Err(ConfigError::InvalidPositiveInteger {
+                name: "REFRESH_TOKEN_TTL_DAYS",
+                ..
+            })
+        ));
     }
 
     #[test]

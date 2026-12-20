@@ -8,7 +8,7 @@ use serde::de::DeserializeOwned;
 
 use crate::api::AppState;
 use crate::api::error::ApiError;
-use crate::users::{PlatformRole, User, UserRepository};
+use crate::users::{PlatformRole, User};
 
 /// `Json` dengan rejection yang dipetakan ke error envelope API.
 pub struct ApiJson<T>(pub T);

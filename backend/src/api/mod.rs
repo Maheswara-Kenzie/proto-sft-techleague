@@ -19,9 +19,10 @@ use crate::api::handlers::{auth, catalog, dashboard, inventory, orders, products
 use crate::api::http::{Request, Response};
 use crate::auth::{AuthError, JwtService, RateLimiter};
 use crate::config::Config;
+use crate::db::sqlx_pool::SqlxPool;
 use crate::db::{DbError, PgPool, PoolConfig, PooledClient};
 use crate::logging;
-use crate::users::InMemoryUserRepository;
+use crate::users::{InMemoryUserRepository, PostgresUserRepository, UserRepository};
 
 const DEFAULT_POOL_ACQUIRE_TIMEOUT: Duration = Duration::from_millis(5_000);
 
@@ -29,10 +30,15 @@ const DEFAULT_POOL_ACQUIRE_TIMEOUT: Duration = Duration::from_millis(5_000);
 #[derive(Clone)]
 pub struct AppState {
     pool: PgPool,
+    /// Pool SQLx untuk autentikasi/pengguna (AXUM-06); `None` hanya pada
+    /// konstruktor test/legacy `AppState::new`.
+    sqlx_pool: Option<Arc<SqlxPool>>,
     jwt: JwtService,
     allowed_origins: Arc<Vec<String>>,
     rate_limiter: Arc<RateLimiter>,
-    users: Arc<InMemoryUserRepository>,
+    users: Arc<dyn UserRepository>,
+    refresh_token_ttl_secs: i64,
+    cookie_secure: bool,
     http_max_connections: usize,
     http_queue_size: usize,
 }
@@ -49,6 +55,7 @@ impl AppState {
                     ssl_root_cert: None,
                 },
             ),
+            sqlx_pool: None,
             jwt,
             allowed_origins: Arc::new(
                 crate::config::DEFAULT_ALLOWED_ORIGINS
@@ -61,14 +68,19 @@ impl AppState {
                 Duration::from_secs(crate::config::DEFAULT_AUTH_RATE_LIMIT_WINDOW_SECS),
             )),
             users: Arc::new(InMemoryUserRepository::new()),
+            refresh_token_ttl_secs: (crate::config::DEFAULT_REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60)
+                as i64,
+            cookie_secure: false,
             http_max_connections: crate::config::DEFAULT_HTTP_MAX_CONNECTIONS,
             http_queue_size: crate::config::DEFAULT_HTTP_QUEUE_SIZE,
         }
     }
 
-    /// Bangun state produksi dari `Config` tervalidasi.
-    pub fn from_config(config: &Config) -> Result<Self, AuthError> {
+    /// Bangun state produksi dari `Config` tervalidasi dan pool SQLx yang sudah
+    /// terhubung saat startup. Pengguna selalu tersimpan di PostgreSQL.
+    pub fn from_config(config: &Config, sqlx_pool: Arc<SqlxPool>) -> Result<Self, AuthError> {
         let jwt = JwtService::new(config.jwt_secret.clone(), config.jwt_ttl_secs)?;
+        let users = Arc::new(PostgresUserRepository::new(Arc::clone(&sqlx_pool)));
         Ok(Self {
             pool: PgPool::new(
                 config.database_url.clone(),
@@ -78,13 +90,17 @@ impl AppState {
                     ssl_root_cert: config.database_ssl_root_cert.clone(),
                 },
             ),
+            sqlx_pool: Some(sqlx_pool),
             jwt,
             allowed_origins: Arc::new(config.allowed_origins.clone()),
             rate_limiter: Arc::new(RateLimiter::new(
                 config.auth_rate_limit_max,
                 Duration::from_secs(config.auth_rate_limit_window_secs),
             )),
-            users: Arc::new(InMemoryUserRepository::new()),
+            users,
+            refresh_token_ttl_secs: i64::try_from(config.refresh_token_ttl_secs)
+                .unwrap_or(i64::MAX),
+            cookie_secure: config.cookie_secure,
             http_max_connections: config.http_max_connections,
             http_queue_size: config.http_queue_size,
         })
@@ -119,12 +135,25 @@ impl AppState {
         &self.pool
     }
 
-    /// Repository pengguna in-memory (AXUM-03). AXUM-05 akan menggantinya.
-    pub fn users(&self) -> &InMemoryUserRepository {
-        &self.users
+    /// Pool SQLx bersama untuk repository/auth (AXUM-06).
+    pub fn sqlx_pool(&self) -> Option<&SqlxPool> {
+        self.sqlx_pool.as_deref()
     }
 
-    pub fn with_user_repository(mut self, users: Arc<InMemoryUserRepository>) -> Self {
+    pub fn refresh_token_ttl_secs(&self) -> i64 {
+        self.refresh_token_ttl_secs
+    }
+
+    pub fn cookie_secure(&self) -> bool {
+        self.cookie_secure
+    }
+
+    /// Repository pengguna (PostgreSQL pada produksi, in-memory pada test legacy).
+    pub fn users(&self) -> &dyn UserRepository {
+        self.users.as_ref()
+    }
+
+    pub fn with_user_repository(mut self, users: Arc<dyn UserRepository>) -> Self {
         self.users = users;
         self
     }
@@ -164,7 +193,7 @@ impl AppState {
         }
     }
 
-    fn is_allowed_origin(&self, origin: &str) -> bool {
+    pub(crate) fn is_allowed_origin(&self, origin: &str) -> bool {
         self.allowed_origins.iter().any(|allowed| allowed == origin)
     }
 }

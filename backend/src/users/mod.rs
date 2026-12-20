@@ -2,8 +2,10 @@
 
 pub mod dto;
 pub mod model;
+pub mod postgres;
 pub mod repository;
 pub mod service;
+pub(crate) mod sql;
 pub mod validation;
 
 pub use dto::{
@@ -14,4 +16,5 @@ pub use model::{
     NewUser, PlatformRole, Role, StoreMembership, StoreRole, UpdateUser, User, UserListQuery,
     UserPage,
 };
-pub use repository::{InMemoryUserRepository, RepositoryError, UserRepository};
+pub use postgres::PostgresUserRepository;
+pub use repository::{InMemoryUserRepository, RepositoryError, RepositoryFuture, UserRepository};

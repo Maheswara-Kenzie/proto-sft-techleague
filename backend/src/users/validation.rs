@@ -63,6 +63,19 @@ pub fn validate_password(raw: &str) -> Result<(), DomainError> {
     Ok(())
 }
 
+/// Bentuk UUID kanonik 8-4-4-4-12 heksadesimal; dipakai repository SQL agar
+/// ID tidak valid tidak pernah dikirim ke cast `uuid` PostgreSQL.
+pub fn is_uuid(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if bytes.len() != 36 {
+        return false;
+    }
+    bytes.iter().enumerate().all(|(index, byte)| match index {
+        8 | 13 | 18 | 23 => *byte == b'-',
+        _ => byte.is_ascii_hexdigit(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

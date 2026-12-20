@@ -11,6 +11,7 @@ use postgres_native_tls::MakeTlsConnector;
 
 pub mod migrations;
 pub mod pool;
+pub mod sqlx_pool;
 
 pub use pool::{PgPool, PoolConfig, PooledClient};
 
@@ -44,7 +45,7 @@ pub const CATEGORY_CODES: [&str; 6] = [
 pub const MIN_CATEGORIES: i64 = 6;
 
 /// Kolom kritis yang diverifikasi agar skema parsial/versi salah tidak lolos.
-pub const REQUIRED_COLUMNS: [(&str, &str); 33] = [
+pub const REQUIRED_COLUMNS: [(&str, &str); 36] = [
     ("stores", "id"),
     ("stores", "category_id"),
     ("users", "store_id"),
@@ -78,6 +79,9 @@ pub const REQUIRED_COLUMNS: [(&str, &str); 33] = [
     ("qc_inspections", "order_item_id"),
     ("qc_inspections", "previous_inspection_id"),
     ("qc_inspection_checks", "passed"),
+    ("refresh_sessions", "user_id"),
+    ("refresh_sessions", "token_hash"),
+    ("refresh_sessions", "expires_at"),
 ];
 
 #[derive(Debug)]

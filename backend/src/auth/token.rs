@@ -265,6 +265,13 @@ pub fn hash_session_token(token: &str) -> String {
     hex_lower(&Sha256::digest(token.as_bytes()))
 }
 
+/// Token refresh acak 32 byte (hex 64 karakter); hanya hash-nya yang disimpan.
+pub fn generate_refresh_token() -> Result<String, AuthError> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(AuthError::Random)?;
+    Ok(hex_lower(&bytes))
+}
+
 fn generate_jti() -> Result<String, AuthError> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).map_err(AuthError::Random)?;
@@ -514,5 +521,14 @@ mod tests {
         let service = JwtService::ephemeral(60).expect("ephemeral");
         let issued = service.issue_user("u", PlatformRole::User).expect("issue");
         assert!(service.verify(&issued.token).is_ok());
+    }
+
+    #[test]
+    fn refresh_tokens_are_random_hex_64() {
+        let first = generate_refresh_token().expect("token pertama");
+        let second = generate_refresh_token().expect("token kedua");
+        assert_eq!(first.len(), 64);
+        assert!(first.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        assert_ne!(first, second);
     }
 }
