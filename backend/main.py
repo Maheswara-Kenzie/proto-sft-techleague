@@ -1,1 +1,0 @@
-# tes aja sih ini bob biar ga kosong 

@@ -9,3 +9,9 @@ dist/
 Thumbs.db
 .vercel
 .env*
+/docs_agent/
+/.opencode/
+/opencode.json
+/progress.md
+/backend/target/
+backend/cert/
