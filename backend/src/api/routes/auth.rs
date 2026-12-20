@@ -85,13 +85,13 @@ pub async fn me(AuthenticatedUser(user): AuthenticatedUser) -> Json<MeResponse> 
 /// Cabut refresh session (bila cookie ada) dan bersihkan cookie `scm_refresh`.
 pub async fn logout(
     State(state): State<AppState>,
-    _user: AuthenticatedUser,
+    user: AuthenticatedUser,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     if let Some(pool) = state.sqlx_pool()
         && let Some(token) = cookie::read(&headers)
     {
-        refresh_session::revoke(pool, &token).await?;
+        refresh_session::revoke(pool, &token, &user.0.id).await?;
     }
     let mut response = StatusCode::NO_CONTENT.into_response();
     if let Some(cleared) = cookie::clear(state.cookie_secure()) {

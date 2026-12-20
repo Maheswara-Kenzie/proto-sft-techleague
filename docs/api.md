@@ -14,10 +14,9 @@ Penyimpanan: PostgreSQL — lihat `backend/migrations/`.
 - **Bahasa pesan**: `error.message` dan `error.fields.*` berbahasa Indonesia.
 
 ### Autentikasi
-- Register/login mengembalikan **token opaque** (hanya ditampilkan sekali). Server menyimpan hash token di `user_sessions.token_hash`.
-- Kirim di header: `Authorization: Bearer <token>`. Masa berlaku token: **30 hari** sejak dibuat.
-- Logout mencabut token (`revoked_at`). Token tidak ada/kedaluwarsa/dicabut → `401 UNAUTHENTICATED`.
-- Password disimpan sebagai hash (algoritma ditentukan saat implementasi, bukan plaintext).
+- **Jalur Axum aktif** (binary utama): access token JWT HS256 berumur pendek (default **15 menit** via `JWT_TTL_MINUTES`) + refresh session cookie `scm_refresh`; lihat bagian **Endpoint AuthN & User Management (AXUM-06)** di bawah.
+- **Jalur legacy server sinkron** (store-scoped, dipertahankan untuk test): register/login mengembalikan token opaque (hanya ditampilkan sekali); server menyimpan hash token di `user_sessions.token_hash`. Masa berlaku token legacy: **30 hari** sejak dibuat. Logout legacy mencabut token (`revoked_at`).
+- Password disimpan sebagai hash Argon2id (Axum) atau hash sesuai implementasi legacy, tidak pernah plaintext.
 
 ### Format error
 ```json
@@ -52,9 +51,11 @@ Response list:
 { "data": [/* ... */], "meta": { "page": 1, "limit": 20, "total": 42 } }
 ```
 
-### CORS (dev)
-- Origin yang diizinkan dikonfigurasi (dev: `http://localhost:5173`, origin Vite).
-- Tangani preflight `OPTIONS` → `204` dengan `Access-Control-Allow-Methods`, `Access-Control-Allow-Headers: Authorization, Content-Type`.
+### CORS
+- Origin yang diizinkan berasal dari `ALLOWED_ORIGINS` (dipisah koma, tanpa wildcard/path).
+- `APP_ENV=development` (default): default origin Vite dev `http://localhost:5173`, `http://127.0.0.1:5173`; `COOKIE_SECURE` default `false`.
+- `APP_ENV=production`: `ALLOWED_ORIGINS` wajib diisi eksplisit, origin localhost/loopback ditolak, dan `COOKIE_SECURE=true` wajib. Konfigurasi development dan production tidak tercampur.
+- Preflight `OPTIONS` dari origin terdaftar → `204` dengan `Access-Control-Allow-Origin` persis origin tersebut, `Access-Control-Allow-Credentials: true`, `Access-Control-Allow-Methods`, `Access-Control-Allow-Headers` (termasuk `Authorization`, `Content-Type`), dan `Vary: Origin`. Origin tidak terdaftar → `403` tanpa header allow-origin.
 - Jangan `Access-Control-Allow-Origin: *` untuk endpoint ber-auth/rahasia.
 
 ### Ringkasan endpoint
@@ -401,9 +402,9 @@ Request: `{ "checks"?: [{ "id": "check-uuid", "passed": true, "note"?: "..." }],
 
 ---
 
-## Endpoint AuthN & User Management (AXUM-03 — in-memory, transisi)
+## Endpoint AuthN & User Management (AXUM-06 — PostgreSQL)
 
-Status: **transisi, belum persisten**. Endpoint ini terdaftar di router Axum (`GET /health` + `/api/v1/auth/*` + `/api/v1/users/*`) dan memakai repository pengguna in-memory; data hilang saat proses berhenti. Skema PostgreSQL pendukungnya sudah tersedia lewat migrasi `0004_users_auth_and_store_members.sql` (AXUM-04), tetapi integrasi SQLx/PostgreSQL baru menyusul AXUM-05. Implementasi store-scoped lama (`register` dengan `storeName`/`storeCategoryCode`, token opaque + sesi DB) tetap dipertahankan di server sinkron legacy untuk test. Pada binary utama (`axum::serve`), path `/api/v1/auth/register` dan `/api/v1/auth/login` mengikuti kontrak bagian ini.
+Status: **aktif dan persisten di PostgreSQL**. Endpoint ini terdaftar di router Axum (`GET /health` + `/api/v1/auth/*` + `/api/v1/users/*`) dan memakai `SqlxPool` bersama yang dibuat sekali saat startup (`AppState::from_config`) dengan `PostgresUserRepository`. Pool memakai TLS wajib `VerifyFull` (AXUM-05); kegagalan koneksi/TLS membuat startup gagal, tanpa fallback in-memory pada jalur production. Skema pengguna berasal dari `0004_users_auth_and_store_members.sql`; refresh session dari `0005_refresh_sessions.sql` (aman diterapkan pada Supabase yang sudah memiliki tabel `refresh_sessions`). Implementasi store-scoped lama (`register` dengan `storeName`/`storeCategoryCode`, token opaque + sesi DB) tetap dipertahankan di server sinkron legacy untuk test. Pada binary utama (`axum::serve`), path `/api/v1/auth/*` mengikuti kontrak bagian ini.
 
 Pemisahan role:
 - **Platform-level role** (`platformRole`): hanya `user` atau `admin`. Registrasi publik selalu `user`; client tidak dapat mengirim role lewat body.
@@ -411,18 +412,20 @@ Pemisahan role:
 - Kolom/model legacy `users.role` dan `users.store_id` tidak dipakai sebagai sumber otorisasi platform. `users.store_id` dipertahankan nullable untuk kompatibilitas legacy; otoritas keanggotaan toko ada di `store_members`.
 
 Konvensi tambahan:
-- Token akses berupa **JWT HS256** (`accessToken`), dikirim `Authorization: Bearer <jwt>`. Klaim wajib untuk token Axum: `sub` (ID user), `role` (platform role `user`/`admin`), `iat`, `exp`; ditambah `iss` dan `jti`; akun tanpa toko tidak memuat `store_id`.
-- Extractor `AuthenticatedUser` memvalidasi format Bearer, signature, expiration, klaim `role`, keberadaan user, status aktif, dan kecocokan role klaim dengan `platformRole` tersimpan. Missing/invalid/expired/legacy token tanpa `role` → `401 UNAUTHENTICATED`; role tidak mencukupi → `403 FORBIDDEN`.
+- Token akses berupa **JWT HS256** (`accessToken`), dikirim `Authorization: Bearer <jwt>`. Klaim wajib untuk token Axum: `sub` (ID user), `role` (platform role `user`/`admin`), `iat`, `exp`; ditambah `iss` dan `jti`; akun tanpa toko tidak memuat `store_id`. Masa berlaku default **15 menit** (900 detik) dan dapat dikonfigurasi lewat `JWT_TTL_MINUTES` (1–1440); `expiresIn` = detik sesuai TTL. Signature dan expiration selalu divalidasi; token invalid/kedaluwarsa → `401`.
+- Extractor `AuthenticatedUser` memvalidasi format Bearer, signature, expiration, klaim `role`, keberadaan user di PostgreSQL, status aktif, dan kecocokan role klaim dengan `platformRole` tersimpan. Missing/invalid/expired/legacy token tanpa `role` → `401 UNAUTHENTICATED`; role tidak mencukupi → `403 FORBIDDEN`.
+- Refresh token opaque acak 32 byte (64 karakter hex) hanya dikirim lewat cookie `scm_refresh` (`HttpOnly; Path=/api/v1/auth; SameSite=Lax; Max-Age=<TTL refresh>; Secure` bila `COOKIE_SECURE=true`); database hanya menyimpan hash SHA-256-nya di `refresh_sessions.token_hash`. Refresh token tidak pernah muncul di body JSON.
 - Email disimpan/dicocokkan dalam huruf kecil. Password 8–128 karakter, disimpan sebagai hash Argon2id dan tidak pernah dikembalikan.
-- Rate limit per IP untuk `register`/`login` → `429 RATE_LIMITED` + header `Retry-After`.
+- Rate limit per IP untuk `register`/`login`/`refresh` → `429 RATE_LIMITED` + header `Retry-After`.
 - DTO memakai `deny_unknown_fields`: field asing (mis. `role`/`platformRole` saat registrasi, `passwordHash` saat PATCH) → `400 VALIDATION_ERROR`.
 
 | Method | Path | Auth | Ringkasan |
 | --- | --- | --- | --- |
 | POST | `/auth/register` | – | Registrasi publik; `platformRole` selalu `user` |
-| POST | `/auth/login` | – | Login email+password; menerbitkan JWT ber-klaim platform role |
-| GET | `/auth/me` | ✔ | Profil user dari token |
-| POST | `/auth/logout` | ✔ | Logout stateless (`204`, tanpa pencabutan token) |
+| POST | `/auth/login` | – | Login email+password; menerbitkan JWT + refresh cookie |
+| POST | `/auth/refresh` | cookie refresh | Rotasi refresh token; menerbitkan JWT + cookie baru |
+| GET | `/auth/me` | ✔ | Profil user dari JWT dan PostgreSQL |
+| POST | `/auth/logout` | ✔ | Cabut refresh session + hapus cookie `scm_refresh` (`204`) |
 | POST | `/users` | admin | Buat akun (`platformRole` `user`/`admin`) |
 | GET | `/users` | admin | Daftar user (`page`, `limit`, `search`) |
 | GET | `/users/{id}` | admin | Detail user |
@@ -438,14 +441,19 @@ Request: `{ "fullName", "email", "password" }` (`name` diterima sebagai alias tr
 
 ### `POST /auth/login` (publik)
 Request: `{ "email", "password" }`.
-`200`: `{ "accessToken": "<jwt>", "tokenType": "Bearer", "expiresIn": 3600, "user": User }` (`expiresIn` = detik sesuai TTL).
+`200`: `{ "accessToken": "<jwt>", "tokenType": "Bearer", "expiresIn": 900, "user": User }` (`expiresIn` = detik sesuai TTL; default 900 = 15 menit). Header `Set-Cookie: scm_refresh=<token>; HttpOnly; Path=/api/v1/auth; SameSite=Lax; Max-Age=<TTL refresh>; Secure` (bila `COOKIE_SECURE=true`). Refresh session baru dibuat di PostgreSQL; refresh token tidak dikembalikan di JSON.
 `400` validasi · `401 INVALID_CREDENTIALS` (generik untuk email tidak ada, password salah, atau akun nonaktif) · `429` rate limit.
+
+### `POST /auth/refresh` (cookie `scm_refresh`)
+Tidak memerlukan body; token dibaca dari cookie `scm_refresh`. Server melakukan hash SHA-256, mencari session aktif di PostgreSQL dalam satu transaksi, memvalidasi expiration/revocation/status akun, mencabut session lama, membuat refresh token baru (hash baru), dan menerbitkan JWT baru. Rotasi bersifat atomic; refresh token lama tidak dapat digunakan kembali.
+`200`: `{ "accessToken": "<jwt baru>", "tokenType": "Bearer", "expiresIn": 900, "user": User }` + `Set-Cookie: scm_refresh=<token baru>; ...`.
+`401 UNAUTHENTICATED` bila cookie tidak ada, token tidak dikenal, kedaluwarsa, sudah dicabut, atau akun nonaktif · `429` rate limit.
 
 ### `GET /auth/me` (auth)
 `200`: `{ "user": User }`. Tanpa/token tidak valid/kedaluwarsa/role invalid/user nonaktif → `401 UNAUTHENTICATED`.
 
 ### `POST /auth/logout` (auth)
-`204` tanpa body. JWT stateless: server tidak mencabut token (belum ada blacklist/revocation).
+Memerlukan Bearer JWT valid; tanpa JWT valid → `401`. Bila cookie `scm_refresh` ada, refresh session terkait milik pengguna dicabut di PostgreSQL. `204` tanpa body + `Set-Cookie: scm_refresh=; HttpOnly; Path=/api/v1/auth; SameSite=Lax; Max-Age=0` (+ `Secure` bila dikonfigurasi). Akun dan data bisnis tidak dihapus; refresh token lama tidak dapat digunakan lagi. Access token JWT yang sudah diterbitkan tetap valid secara stateless sampai expiration (keputusan MVP; tidak ada denylist/versioning).
 
 ### `POST /users` (admin)
 Request: `{ "fullName", "email", "password", "platformRole"?: "user" | "admin" }` (default `user`; alias transisi `name`/`role` diterima; `owner`/`staff` ditolak `400`).
@@ -465,12 +473,12 @@ Request: kombinasi `fullName`, `email`, `platformRole` (alias `name`/`role`); mi
 ### `DELETE /users/{id}` (admin)
 Menonaktifkan akun (`isActive = false`), data tidak dihapus. `204`. `400` · `401` · `403` · `404`. Akun nonaktif tidak dapat login dan tokennya ditolak.
 
-### Known issues (AXUM-03)
-- Data user masih in-memory; hilang saat proses berhenti (persistensi menyusul AXUM-05).
-- Logout belum mencabut/memblacklist token (JWT stateless).
-- Belum ada provisioning admin awal untuk produksi; admin di-seed lewat repository in-memory di test/lokal.
+### Known issues (AXUM-06)
+- Belum ada provisioning admin awal untuk produksi; admin di-seed lewat SQL/repository test/lokal.
 - Store membership (`store_members`, role `owner`/`staff`) sudah tersedia di skema (AXUM-04) tetapi belum diimplementasikan di endpoint maupun repository.
 - Endpoint legacy `/auth/register` dan `/auth/login` (store-scoped) tetap memakai kontrak lama di server sinkron.
+- Logout tidak mencabut access token JWT yang masih berlaku sampai expiration (stateless MVP); refresh session dicabut dan cookie dihapus.
+- Frontend masih mock/read-only dan belum memanggil API ini; penghapusan access token di sisi frontend saat logout menjadi tanggung jawab pemilik frontend.
 
 ---
 

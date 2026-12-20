@@ -101,14 +101,19 @@ pub async fn rotate(
     Ok((user, new_token))
 }
 
-/// Cabut refresh session berdasarkan token cookie; token tidak dikenal diabaikan.
-pub async fn revoke(pool: &SqlxPool, token: &str) -> Result<(), DomainError> {
+/// Cabut refresh session milik pengguna berdasarkan token cookie; token tidak
+/// dikenal atau milik pengguna lain diabaikan.
+pub async fn revoke(pool: &SqlxPool, token: &str, user_id: &str) -> Result<(), DomainError> {
+    if !is_uuid(user_id) {
+        return Ok(());
+    }
     let token_hash = hash_session_token(token);
     sqlx::query(
         "UPDATE refresh_sessions SET revoked_at = now() \
-         WHERE token_hash = $1::char(64) AND revoked_at IS NULL",
+         WHERE token_hash = $1::char(64) AND user_id = $2::uuid AND revoked_at IS NULL",
     )
     .bind(&token_hash)
+    .bind(user_id)
     .execute(pool.pool())
     .await
     .map_err(internal)?;

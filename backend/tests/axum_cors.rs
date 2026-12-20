@@ -199,3 +199,76 @@ fn actual_request_gets_cors_headers_only_for_allowed_origin() {
     assert_eq!(status, 200);
     assert!(!headers.contains_key("access-control-allow-origin"));
 }
+
+#[test]
+fn production_allowed_origins_reject_dev_origin() {
+    let jwt = JwtService::ephemeral(3600).expect("JWT test");
+    let state = AppState::new(UNREACHABLE_DB, jwt)
+        .with_allowed_origins(vec!["https://app.example".to_owned()]);
+    let app = build_router(state);
+    let (addr_tx, addr_rx) = mpsc::channel();
+    let (shutdown_tx, shutdown_rx) = mpsc::channel::<()>();
+    let handle = thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime test");
+        runtime.block_on(async move {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("bind port test");
+            addr_tx
+                .send(listener.local_addr().expect("alamat listener"))
+                .expect("kirim alamat");
+            let shutdown = async move {
+                let _ = tokio::task::spawn_blocking(move || {
+                    let _ = shutdown_rx.recv();
+                })
+                .await;
+            };
+            axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .with_graceful_shutdown(shutdown)
+            .await
+            .expect("server test berhenti tanpa error");
+        });
+    });
+    let addr = addr_rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("server test siap");
+
+    let (status, headers) = request(
+        addr,
+        "OPTIONS",
+        "/api/v1/auth/refresh",
+        &[
+            ("Origin", "https://app.example"),
+            ("Access-Control-Request-Method", "POST"),
+            ("Access-Control-Request-Headers", "authorization"),
+        ],
+    );
+    assert_eq!(status, 204);
+    assert_eq!(
+        headers
+            .get("access-control-allow-origin")
+            .map(String::as_str),
+        Some("https://app.example")
+    );
+
+    let (status, headers) = request(
+        addr,
+        "OPTIONS",
+        "/api/v1/auth/refresh",
+        &[
+            ("Origin", ALLOWED_ORIGIN),
+            ("Access-Control-Request-Method", "POST"),
+        ],
+    );
+    assert_eq!(status, 403);
+    assert!(!headers.contains_key("access-control-allow-origin"));
+
+    let _ = shutdown_tx.send(());
+    let _ = handle.join();
+}

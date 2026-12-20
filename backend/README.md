@@ -16,8 +16,11 @@ jangan commit kredensial atau secret.
 | `DATABASE_ACQUIRE_TIMEOUT_MS` | tidak | `5000` | Batas waktu menunggu koneksi dari pool (100–120000 ms). |
 | `JWT_SECRET` | ya | – | Secret JWT minimal 32 byte; jangan pakai nilai contoh. |
 | `HOST` / `PORT` | tidak | `127.0.0.1` / `8080` | Alamat bind server HTTP. |
-| `ALLOWED_ORIGINS` | tidak | `http://localhost:5173,http://127.0.0.1:5173` | Origin CORS dev, dipisah koma; tanpa wildcard/path. |
-| `JWT_TTL_HOURS` | tidak | `720` | Masa berlaku JWT (jam). |
+| `APP_ENV` | tidak | `development` | Profil runtime: `development` \| `production`. Pada `production`, `ALLOWED_ORIGINS` wajib eksplisit tanpa origin loopback/localhost dan `COOKIE_SECURE` wajib `true`. |
+| `ALLOWED_ORIGINS` | tidak | `http://localhost:5173,http://127.0.0.1:5173` (hanya development) | Origin CORS, dipisah koma; tanpa wildcard/path. |
+| `JWT_TTL_MINUTES` | tidak | `15` | Masa berlaku access token JWT dalam menit (1–1440). |
+| `REFRESH_TOKEN_TTL_DAYS` | tidak | `30` | Masa berlaku refresh session dalam hari (1–365). |
+| `COOKIE_SECURE` | tidak | `false` (wajib `true` di production) | Menambahkan atribut `Secure` pada cookie `scm_refresh`. |
 | `HTTP_MAX_CONNECTIONS` / `HTTP_QUEUE_SIZE` | tidak | `64` / `64` | Batas koneksi/antrean server HTTP. |
 | `AUTH_RATE_LIMIT_MAX` / `AUTH_RATE_LIMIT_WINDOW_SECS` | tidak | `10` / `60` | Rate limit endpoint auth per IP. |
 | `LOG_LEVEL` | tidak | `info` | `error` \| `warn` \| `info` \| `debug`. |
@@ -41,7 +44,14 @@ Modul `backend/src/db/sqlx_pool.rs` menyediakan pool `sqlx::PgPool` asinkron den
   File `backend/cert/` bersifat lokal (gitignored), jadi sediakan CA tersebut di environment
   yang menjalankan backend. Jangan mengganti target koneksi ke Direct Connection/Transaction Pooler.
 
-Contoh pemakaian modul (belum diintegrasikan ke `AppState`; itu scope AXUM-06):
+## Integrasi SQLx & autentikasi (AXUM-06)
+
+`main.rs` membuat `SqlxPool` satu kali saat startup (gagal bila koneksi/TLS gagal), lalu
+menyuntikkannya ke `AppState::from_config`. Repository pengguna (`PostgresUserRepository`),
+refresh session, dan route Axum `/api/v1/auth/*` + `/api/v1/users/*` memakai pool yang sama;
+tidak ada fallback in-memory pada jalur production.
+
+Contoh pemakaian modul:
 
 ```rust
 use tech_league_backend::config::Config;
@@ -53,8 +63,9 @@ let pool = SqlxPool::connect(pool_config).await?;
 pool.health_check().await?; // menjalankan SELECT 1 melalui pool
 ```
 
-`SqlxPool` belum di-wire ke `AppState`, repository user, atau route mana pun (AXUM-05 out of scope);
-server utama masih memakai lapisan `postgres` sinkron yang sudah ada.
+Endpoint Axum aktif: register, login, refresh (cookie `scm_refresh`), logout, me, dan
+`/users` (admin). Access token JWT default berlaku 15 menit (`JWT_TTL_MINUTES`); refresh
+session disimpan sebagai hash SHA-256 di PostgreSQL (`0005_refresh_sessions.sql`).
 
 ## Menjalankan backend
 
@@ -88,10 +99,21 @@ TEST_DATABASE_SSL_ROOT_CERT='/path/ke/ca-test.crt' \
 cargo test --offline --test sqlx_pool
 ```
 
-Test tersebut hanya menjalankan `SELECT 1`, memeriksa acquire timeout, dan memastikan CA yang tidak
-dipercaya/koneksi TLS tidak valid ditolak dengan aman; tidak ada operasi destruktif. Bila
-`TEST_DATABASE_URL` atau `TEST_DATABASE_SSL_ROOT_CERT` tidak di-set, test database dilewati.
-Test integrasi lama tetap memakai `TEST_DATABASE_URL` saja.
+Integration test PostgreSQL auth (`tests/axum_postgres_auth.rs`) membutuhkan database test yang
+sudah dimigrasi (termasuk `0005_refresh_sessions.sql`) dan mendukung TLS beserta CA root:
+
+```sh
+cd backend
+TEST_DATABASE_URL='postgres://user:pass@db-test.internal:5432/techleague_test' \
+TEST_DATABASE_SSL_ROOT_CERT='/path/ke/ca-test.crt' \
+cargo test --offline --test axum_postgres_auth
+```
+
+Test `tests/axum_postgres_auth.rs` mencakup alur register/login/refresh/logout, akun nonaktif,
+CRUD admin, JWT kedaluwarsa, dan rotasi refresh konkuren. Bila `TEST_DATABASE_URL` atau
+`TEST_DATABASE_SSL_ROOT_CERT` tidak di-set, test database dilewati.
+Test integrasi lama (`db_connection`, `api_flow`, `migration_axum04`) tetap memakai
+`TEST_DATABASE_URL` saja (tanpa CA tambahan).
 
 Verifikasi lengkap:
 

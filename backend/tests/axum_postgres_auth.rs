@@ -15,9 +15,10 @@ use serde_json::{Value, json};
 use sqlx::Row;
 use tech_league_backend::api::AppState;
 use tech_league_backend::api::router::build_router;
-use tech_league_backend::auth::{hash_password, hash_session_token};
+use tech_league_backend::auth::{JwtService, hash_password, hash_session_token, unix_now};
 use tech_league_backend::config::Config;
 use tech_league_backend::db::sqlx_pool::{SqlxPool, SqlxPoolConfig};
+use tech_league_backend::users::PlatformRole;
 
 const JWT_SECRET: &str = "0123456789abcdef0123456789abcdef";
 const PASSWORD: &str = "kata-sandi-kuat-06";
@@ -247,7 +248,6 @@ async fn setup() -> Option<(TestServer, Arc<SqlxPool>, String)> {
     values.insert("DATABASE_URL".to_owned(), database_url);
     values.insert("DATABASE_SSL_ROOT_CERT".to_owned(), cert_path);
     values.insert("JWT_SECRET".to_owned(), JWT_SECRET.to_owned());
-    values.insert("JWT_TTL_HOURS".to_owned(), "1".to_owned());
     values.insert("REFRESH_TOKEN_TTL_DAYS".to_owned(), "1".to_owned());
     values.insert("COOKIE_SECURE".to_owned(), "false".to_owned());
     values.insert(
@@ -317,7 +317,7 @@ async fn cleanup_user(pool: &SqlxPool, email: &str) {
         .await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn register_login_refresh_logout_flow_uses_postgresql() {
     let Some((server, pool, prefix)) = setup().await else {
         eprintln!("dilewati: TEST_DATABASE_URL dan TEST_DATABASE_SSL_ROOT_CERT harus di-set");
@@ -331,14 +331,7 @@ async fn register_login_refresh_logout_flow_uses_postgresql() {
     let (user_id, role, active, password_hash) = db_user(&pool, &email).await;
     assert_eq!(role, "user");
     assert!(active);
-    assert_eq!(
-        password_hash,
-        registered.json()["user"]["id"]
-            .as_str()
-            .map(|_| password_hash.clone())
-            .expect("id")
-    );
-    assert!(password_hash.starts_with("$argon2"));
+    assert!(password_hash.starts_with("$argon2id$"));
     assert_ne!(password_hash, PASSWORD);
 
     // Duplikat case-insensitive ditolak 409.
@@ -362,7 +355,13 @@ async fn register_login_refresh_logout_flow_uses_postgresql() {
         .as_str()
         .expect("accessToken")
         .to_owned();
-    assert_eq!(login_body["expiresIn"], 3600);
+    assert_eq!(login_body["expiresIn"], 900);
+    assert!(login_body.get("refreshToken").is_none());
+    let verified = JwtService::new(JWT_SECRET.as_bytes().to_vec(), 900)
+        .expect("JWT verifier")
+        .verify(&access_token)
+        .expect("access token valid");
+    assert_eq!(verified.exp - verified.iat, 900);
     let cookie = refresh_cookie(&logged_in);
     let refresh_token = cookie_token(&cookie);
     assert_eq!(refresh_token.len(), 64);
@@ -403,6 +402,22 @@ async fn register_login_refresh_logout_flow_uses_postgresql() {
     );
     assert_eq!(invalid_me.status, 401);
 
+    // JWT kedaluwarsa ditolak walaupun signature valid.
+    let expired_issuer =
+        JwtService::new(JWT_SECRET.as_bytes().to_vec(), 60).expect("JWT issuer test");
+    let expired = expired_issuer
+        .issue_user_at(&user_id, PlatformRole::User, unix_now() - 120)
+        .expect("token kedaluwarsa");
+    let expired_me = request(
+        server.addr,
+        "GET",
+        "/api/v1/auth/me",
+        &[("Authorization", &format!("Bearer {}", expired.token))],
+        None,
+    );
+    assert_eq!(expired_me.status, 401, "body: {}", expired_me.body);
+    assert_eq!(expired_me.json()["error"]["code"], "UNAUTHENTICATED");
+
     // Refresh merotasi token: token lama dicabut, token baru aktif.
     let refreshed = request(
         server.addr,
@@ -413,6 +428,7 @@ async fn register_login_refresh_logout_flow_uses_postgresql() {
     );
     assert_eq!(refreshed.status, 200, "body: {}", refreshed.body);
     let refreshed_body = refreshed.json();
+    assert_eq!(refreshed_body["expiresIn"], 900);
     let new_access = refreshed_body["accessToken"]
         .as_str()
         .expect("accessToken baru")
@@ -460,6 +476,21 @@ async fn register_login_refresh_logout_flow_uses_postgresql() {
     assert!(cleared.contains("Max-Age=0"));
     assert_eq!(active_session_count(&pool, &user_id).await, 0);
 
+    // Logout tidak menghapus akun pengguna.
+    let (still_id, still_role, still_active, _) = db_user(&pool, &email).await;
+    assert_eq!(still_id, user_id);
+    assert_eq!(still_role, "user");
+    assert!(still_active);
+
+    let anonymous_logout = request(
+        server.addr,
+        "POST",
+        "/api/v1/auth/logout",
+        &[("Cookie", &new_cookie)],
+        None,
+    );
+    assert_eq!(anonymous_logout.status, 401);
+
     for cookie in [&cookie, &new_cookie] {
         let after_logout = request(
             server.addr,
@@ -476,7 +507,7 @@ async fn register_login_refresh_logout_flow_uses_postgresql() {
     cleanup_user(&pool, &email).await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn inactive_account_cannot_login_or_refresh() {
     let Some((server, pool, prefix)) = setup().await else {
         eprintln!("dilewati: TEST_DATABASE_URL dan TEST_DATABASE_SSL_ROOT_CERT harus di-set");
@@ -519,7 +550,7 @@ async fn inactive_account_cannot_login_or_refresh() {
     cleanup_user(&pool, &email).await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn admin_crud_uses_postgresql() {
     let Some((server, pool, prefix)) = setup().await else {
         eprintln!("dilewati: TEST_DATABASE_URL dan TEST_DATABASE_SSL_ROOT_CERT harus di-set");
@@ -623,4 +654,61 @@ async fn admin_crud_uses_postgresql() {
     cleanup_user(&pool, &admin_email).await;
     cleanup_user(&pool, &new_email).await;
     cleanup_user(&pool, &updated_email).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn concurrent_refresh_allows_only_one_rotation() {
+    let Some((server, pool, prefix)) = setup().await else {
+        eprintln!("dilewati: TEST_DATABASE_URL dan TEST_DATABASE_SSL_ROOT_CERT harus di-set");
+        return;
+    };
+    let email = format!("{prefix}@example.com");
+    assert_eq!(register(server.addr, "Konkuren", &email).status, 201);
+    let (user_id, _, _, _) = db_user(&pool, &email).await;
+    let logged_in = login(server.addr, &email, PASSWORD);
+    assert_eq!(logged_in.status, 200, "body: {}", logged_in.body);
+    let cookie = refresh_cookie(&logged_in);
+
+    let addr = server.addr;
+    let first_cookie = cookie.clone();
+    let first = thread::spawn(move || {
+        request(
+            addr,
+            "POST",
+            "/api/v1/auth/refresh",
+            &[("Cookie", &first_cookie)],
+            None,
+        )
+    });
+    let second_cookie = cookie.clone();
+    let second = thread::spawn(move || {
+        request(
+            addr,
+            "POST",
+            "/api/v1/auth/refresh",
+            &[("Cookie", &second_cookie)],
+            None,
+        )
+    });
+    let first_reply = first.join().expect("thread refresh pertama");
+    let second_reply = second.join().expect("thread refresh kedua");
+    let statuses = [first_reply.status, second_reply.status];
+    assert!(
+        statuses.contains(&200) && statuses.contains(&401),
+        "hanya satu refresh yang boleh berhasil: {statuses:?}, body1={}, body2={}",
+        first_reply.body,
+        second_reply.body
+    );
+    assert_eq!(active_session_count(&pool, &user_id).await, 1);
+
+    let reuse = request(
+        server.addr,
+        "POST",
+        "/api/v1/auth/refresh",
+        &[("Cookie", &cookie)],
+        None,
+    );
+    assert_eq!(reuse.status, 401, "body: {}", reuse.body);
+
+    cleanup_user(&pool, &email).await;
 }

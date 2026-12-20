@@ -12,7 +12,9 @@ pub const DEFAULT_HOST: &str = "127.0.0.1";
 pub const DEFAULT_PORT: u16 = 8080;
 pub const DEFAULT_ALLOWED_ORIGINS: [&str; 2] = ["http://localhost:5173", "http://127.0.0.1:5173"];
 pub const MIN_JWT_SECRET_BYTES: usize = 32;
-pub const DEFAULT_JWT_TTL_SECS: u64 = 30 * 24 * 60 * 60;
+pub const DEFAULT_JWT_TTL_MINUTES: u64 = 15;
+pub const DEFAULT_JWT_TTL_SECS: u64 = DEFAULT_JWT_TTL_MINUTES * 60;
+pub const MAX_JWT_TTL_MINUTES: u64 = 24 * 60;
 pub const DEFAULT_DATABASE_POOL_SIZE: usize = 8;
 pub const DEFAULT_DATABASE_ACQUIRE_TIMEOUT_MS: u64 = 5_000;
 pub const DEFAULT_HTTP_MAX_CONNECTIONS: usize = 64;
@@ -21,11 +23,36 @@ pub const DEFAULT_AUTH_RATE_LIMIT_MAX: usize = 10;
 pub const DEFAULT_AUTH_RATE_LIMIT_WINDOW_SECS: u64 = 60;
 pub const DEFAULT_REFRESH_TOKEN_TTL_DAYS: u64 = 30;
 
+/// Profil runtime untuk memisahkan default development dan aturan production.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppEnvironment {
+    Development,
+    Production,
+}
+
+impl AppEnvironment {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "development" => Some(Self::Development),
+            "production" => Some(Self::Production),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Development => "development",
+            Self::Production => "production",
+        }
+    }
+}
+
 /// Konfigurasi runtime. `Debug` menyamarkan kredensial database dan JWT secret.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Config {
     pub database_url: String,
     pub bind_addr: SocketAddr,
+    pub app_env: AppEnvironment,
     pub jwt_secret: String,
     pub jwt_ttl_secs: u64,
     pub allowed_origins: Vec<String>,
@@ -46,6 +73,7 @@ impl fmt::Debug for Config {
         f.debug_struct("Config")
             .field("database_url", &redact_database_url(&self.database_url))
             .field("bind_addr", &self.bind_addr)
+            .field("app_env", &self.app_env)
             .field("jwt_secret", &"<disamarkan>")
             .field("jwt_ttl_secs", &self.jwt_ttl_secs)
             .field("allowed_origins", &self.allowed_origins)
@@ -73,7 +101,11 @@ pub enum ConfigError {
     JwtSecretTooShort,
     InvalidPort(String),
     InvalidBindAddress(String),
+    InvalidAppEnv(String),
     InvalidAllowedOrigin(String),
+    MissingProductionAllowedOrigins,
+    ProductionLoopbackOrigin(String),
+    InsecureProductionCookie,
     InvalidPositiveInteger { name: &'static str, raw: String },
     InvalidBoolean { name: &'static str, raw: String },
     InvalidLogLevel(String),
@@ -92,10 +124,25 @@ impl fmt::Display for ConfigError {
                 write!(f, "PORT tidak valid: {raw:?} (harus angka 0-65535)")
             }
             Self::InvalidBindAddress(addr) => write!(f, "alamat bind tidak valid: {addr}"),
+            Self::InvalidAppEnv(raw) => write!(
+                f,
+                "APP_ENV tidak valid: {raw:?} (pilih development atau production)"
+            ),
             Self::InvalidAllowedOrigin(origin) => write!(
                 f,
                 "ALLOWED_ORIGINS tidak valid: {origin:?} (gunakan origin http(s)://host[:port], bukan wildcard)"
             ),
+            Self::MissingProductionAllowedOrigins => write!(
+                f,
+                "ALLOWED_ORIGINS wajib diisi eksplisit saat APP_ENV=production"
+            ),
+            Self::ProductionLoopbackOrigin(origin) => write!(
+                f,
+                "ALLOWED_ORIGINS production tidak boleh memakai origin localhost/loopback: {origin:?}"
+            ),
+            Self::InsecureProductionCookie => {
+                write!(f, "COOKIE_SECURE wajib true saat APP_ENV=production")
+            }
             Self::InvalidPositiveInteger { name, raw } => {
                 write!(
                     f,
@@ -151,13 +198,19 @@ impl Config {
         };
 
         let bind_addr = resolve_bind_addr(&host, port)?;
-        let allowed_origins = parse_allowed_origins(lookup("ALLOWED_ORIGINS"))?;
-        let jwt_ttl_hours = parse_positive_u64(
-            "JWT_TTL_HOURS",
-            lookup("JWT_TTL_HOURS"),
-            30 * 24,
+        let app_env = match lookup("APP_ENV").map(|value| value.trim().to_owned()) {
+            Some(raw) if !raw.is_empty() => {
+                AppEnvironment::parse(&raw).ok_or(ConfigError::InvalidAppEnv(raw))?
+            }
+            _ => AppEnvironment::Development,
+        };
+        let allowed_origins = parse_allowed_origins(lookup("ALLOWED_ORIGINS"), app_env)?;
+        let jwt_ttl_minutes = parse_positive_u64(
+            "JWT_TTL_MINUTES",
+            lookup("JWT_TTL_MINUTES"),
+            DEFAULT_JWT_TTL_MINUTES,
             1,
-            24 * 365,
+            MAX_JWT_TTL_MINUTES,
         )?;
         let database_pool_size = parse_positive_usize(
             "DATABASE_POOL_SIZE",
@@ -209,6 +262,9 @@ impl Config {
             365,
         )?;
         let cookie_secure = parse_bool("COOKIE_SECURE", lookup("COOKIE_SECURE"), false)?;
+        if app_env == AppEnvironment::Production && !cookie_secure {
+            return Err(ConfigError::InsecureProductionCookie);
+        }
         let log_level = match lookup("LOG_LEVEL") {
             None => LogLevel::Info,
             Some(raw) => LogLevel::parse(&raw).ok_or(ConfigError::InvalidLogLevel(raw))?,
@@ -221,8 +277,9 @@ impl Config {
         Ok(Self {
             database_url,
             bind_addr,
+            app_env,
             jwt_secret,
-            jwt_ttl_secs: jwt_ttl_hours * 60 * 60,
+            jwt_ttl_secs: jwt_ttl_minutes * 60,
             allowed_origins,
             database_pool_size,
             database_acquire_timeout: Duration::from_millis(database_acquire_timeout_ms),
@@ -246,12 +303,12 @@ fn resolve_bind_addr(host: &str, port: u16) -> Result<SocketAddr, ConfigError> {
         .ok_or_else(|| ConfigError::InvalidBindAddress(format!("{host}:{port}")))
 }
 
-fn parse_allowed_origins(raw: Option<String>) -> Result<Vec<String>, ConfigError> {
+fn parse_allowed_origins(
+    raw: Option<String>,
+    app_env: AppEnvironment,
+) -> Result<Vec<String>, ConfigError> {
     let Some(raw) = raw else {
-        return Ok(DEFAULT_ALLOWED_ORIGINS
-            .iter()
-            .map(|origin| (*origin).to_owned())
-            .collect());
+        return default_allowed_origins(app_env);
     };
     let origins: Vec<String> = raw
         .split(',')
@@ -260,17 +317,56 @@ fn parse_allowed_origins(raw: Option<String>) -> Result<Vec<String>, ConfigError
         .map(|value| value.trim_end_matches('/').to_owned())
         .collect();
     if origins.is_empty() {
-        return Ok(DEFAULT_ALLOWED_ORIGINS
-            .iter()
-            .map(|origin| (*origin).to_owned())
-            .collect());
+        return default_allowed_origins(app_env);
     }
     for origin in &origins {
         if !is_valid_origin(origin) {
             return Err(ConfigError::InvalidAllowedOrigin(origin.clone()));
         }
+        if app_env == AppEnvironment::Production && is_loopback_origin(origin) {
+            return Err(ConfigError::ProductionLoopbackOrigin(origin.clone()));
+        }
     }
     Ok(origins)
+}
+
+fn default_allowed_origins(app_env: AppEnvironment) -> Result<Vec<String>, ConfigError> {
+    if app_env == AppEnvironment::Production {
+        return Err(ConfigError::MissingProductionAllowedOrigins);
+    }
+    Ok(DEFAULT_ALLOWED_ORIGINS
+        .iter()
+        .map(|origin| (*origin).to_owned())
+        .collect())
+}
+
+fn origin_host(origin: &str) -> Option<&str> {
+    let rest = origin
+        .strip_prefix("http://")
+        .or_else(|| origin.strip_prefix("https://"))?;
+    if rest.starts_with('[') {
+        let end = rest.find(']')?;
+        return Some(&rest[..=end]);
+    }
+    let authority = match rest.rsplit_once(':') {
+        Some((host, port)) if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) => host,
+        _ => rest,
+    };
+    (!authority.is_empty()).then_some(authority)
+}
+
+fn is_loopback_origin(origin: &str) -> bool {
+    let Some(host) = origin_host(origin) else {
+        return false;
+    };
+    let host = host.to_ascii_lowercase();
+    if matches!(host.as_str(), "localhost" | "0.0.0.0") {
+        return true;
+    }
+    host.trim_start_matches('[')
+        .trim_end_matches(']')
+        .parse::<std::net::IpAddr>()
+        .is_ok_and(|ip| ip.is_loopback())
 }
 
 fn is_valid_origin(origin: &str) -> bool {
@@ -413,7 +509,9 @@ mod tests {
     fn uses_defaults() {
         let config = config_from(&[]).expect("config valid");
         assert_eq!(config.bind_addr, "127.0.0.1:8080".parse().expect("addr"));
+        assert_eq!(config.app_env, AppEnvironment::Development);
         assert_eq!(config.jwt_ttl_secs, DEFAULT_JWT_TTL_SECS);
+        assert_eq!(config.jwt_ttl_secs, 15 * 60);
         assert_eq!(config.allowed_origins.len(), 2);
         assert_eq!(config.http_max_connections, DEFAULT_HTTP_MAX_CONNECTIONS);
         assert_eq!(
@@ -434,7 +532,7 @@ mod tests {
                 "ALLOWED_ORIGINS",
                 "https://app.example, http://localhost:3000/",
             ),
-            ("JWT_TTL_HOURS", "12"),
+            ("JWT_TTL_MINUTES", "45"),
             ("DATABASE_POOL_SIZE", "4"),
             ("REFRESH_TOKEN_TTL_DAYS", "7"),
             ("COOKIE_SECURE", "true"),
@@ -447,11 +545,63 @@ mod tests {
             config.allowed_origins,
             vec!["https://app.example", "http://localhost:3000"]
         );
-        assert_eq!(config.jwt_ttl_secs, 12 * 3600);
+        assert_eq!(config.jwt_ttl_secs, 45 * 60);
         assert_eq!(config.database_pool_size, 4);
         assert_eq!(config.refresh_token_ttl_secs, 7 * 24 * 60 * 60);
         assert!(config.cookie_secure);
         assert_eq!(config.log_level, LogLevel::Debug);
+    }
+
+    #[test]
+    fn production_requires_explicit_non_loopback_origins_and_secure_cookie() {
+        let production = config_from(&[
+            ("APP_ENV", "production"),
+            ("ALLOWED_ORIGINS", "https://app.example"),
+            ("COOKIE_SECURE", "true"),
+        ])
+        .expect("config production valid");
+        assert_eq!(production.app_env, AppEnvironment::Production);
+        assert_eq!(production.allowed_origins, vec!["https://app.example"]);
+        assert!(production.cookie_secure);
+
+        assert!(matches!(
+            config_from(&[("APP_ENV", "production"), ("COOKIE_SECURE", "true")]),
+            Err(ConfigError::MissingProductionAllowedOrigins)
+        ));
+        assert!(matches!(
+            config_from(&[
+                ("APP_ENV", "production"),
+                ("ALLOWED_ORIGINS", "http://localhost:5173"),
+                ("COOKIE_SECURE", "true"),
+            ]),
+            Err(ConfigError::ProductionLoopbackOrigin(_))
+        ));
+        for loopback in [
+            "http://127.0.0.2:5173",
+            "http://[::1]:5173",
+            "http://LOCALHOST:5173",
+        ] {
+            assert!(matches!(
+                config_from(&[
+                    ("APP_ENV", "production"),
+                    ("ALLOWED_ORIGINS", loopback),
+                    ("COOKIE_SECURE", "true"),
+                ]),
+                Err(ConfigError::ProductionLoopbackOrigin(_))
+            ));
+        }
+        assert!(matches!(
+            config_from(&[
+                ("APP_ENV", "production"),
+                ("ALLOWED_ORIGINS", "https://app.example"),
+                ("COOKIE_SECURE", "false"),
+            ]),
+            Err(ConfigError::InsecureProductionCookie)
+        ));
+        assert!(matches!(
+            config_from(&[("APP_ENV", "staging")]),
+            Err(ConfigError::InvalidAppEnv(_))
+        ));
     }
 
     #[test]
@@ -519,6 +669,20 @@ mod tests {
             config_from(&[("REFRESH_TOKEN_TTL_DAYS", "366")]),
             Err(ConfigError::InvalidPositiveInteger {
                 name: "REFRESH_TOKEN_TTL_DAYS",
+                ..
+            })
+        ));
+        assert!(matches!(
+            config_from(&[("JWT_TTL_MINUTES", "0")]),
+            Err(ConfigError::InvalidPositiveInteger {
+                name: "JWT_TTL_MINUTES",
+                ..
+            })
+        ));
+        assert!(matches!(
+            config_from(&[("JWT_TTL_MINUTES", "1441")]),
+            Err(ConfigError::InvalidPositiveInteger {
+                name: "JWT_TTL_MINUTES",
                 ..
             })
         ));
