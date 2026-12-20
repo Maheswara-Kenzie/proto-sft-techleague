@@ -4,12 +4,11 @@ import {
   ArrowRight,
   ChartNoAxesColumn,
   CircleAlert,
-  ChevronDown,
   ClipboardCheck,
   Eye,
   EyeOff,
-  LayoutGrid,
   Lock,
+  LogOut,
   Mail,
   Menu,
   Moon,
@@ -32,7 +31,8 @@ import {
   useNavigate,
 } from "react-router-dom";
 import { APP_NAME, APP_SUFFIX, authCopy } from "./data/copy";
-import { categories } from "./data/categories";
+import { getApiErrorMessage } from "./lib/api";
+import { AuthProvider, useAuth } from "./lib/auth-context";
 import { register, signIn, signOut } from "./lib/auth";
 import s from "./App.module.css";
 
@@ -247,13 +247,6 @@ function Brand() {
   );
 }
 
-type AuthField = {
-  label: string;
-  placeholder: string;
-  icon: ReactNode;
-  type?: "email" | "text" | "password";
-};
-
 function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className={s.auth}>
@@ -270,54 +263,85 @@ function AuthLayout({ children }: { children: ReactNode }) {
 function LoginFlow() {
   const navigate = useNavigate();
   const location = useLocation();
+  const auth = useAuth();
+  const [email, setEmail] = useState(() => {
+    const state = location.state as { email?: string } | null;
+    return state?.email ?? "";
+  });
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const error = new URLSearchParams(location.search).get("demo-error") === "1";
-  const fields: AuthField[] = [
-    { label: "Alamat email atau nama pengguna", placeholder: "nama@contoh.id", icon: <Mail /> },
-    { label: "Kata sandi", placeholder: "Masukkan kata sandi", icon: <Lock />, type: "password" },
-  ];
+  const [formError, setFormError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const state = location.state as { registered?: boolean; from?: { pathname?: string } } | null;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    await signIn();
-    navigate("/dashboard");
+    setFormError("");
+    setIsSubmitting(true);
+    try {
+      await signIn(email.trim(), password);
+      navigate(state?.from?.pathname ?? "/dashboard", { replace: true });
+    } catch (error) {
+      setFormError(getApiErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
     <AuthLayout>
       <div className={s.loginForm}>
         <h1>{authCopy.login} <i className="serif">{authCopy.loginAccent}</i></h1>
-        {error && <div className={s.error} role="alert">{authCopy.error}</div>}
+        {state?.registered && <p className={s.success} role="status">Akun berhasil dibuat. Masuk dengan email yang baru didaftarkan.</p>}
+        {(formError || auth.error) && <div className={s.error} role="alert">{formError || auth.error}</div>}
         <form onSubmit={submit}>
-          {fields.map((field) => (
-            <label className={s.field} key={field.label}>
-              <b>{field.label}</b>
-              <span className={`${s.input} ${error ? s.invalid : ""}`}>
-                {field.icon}
-                <input
-                  required={false}
-                  type={field.type === "password" ? (showPassword ? "text" : "password") : field.type ?? "text"}
-                  placeholder={field.placeholder}
-                />
-                {field.type === "password" && (
-                  <button
-                    type="button"
-                    aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
-                    aria-pressed={showPassword}
-                    onClick={() => setShowPassword(!showPassword)}
-                  >
-                    {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-                  </button>
-                )}
-              </span>
-            </label>
-          ))}
+          <label className={s.field} htmlFor="login-email">
+            <b>Email</b>
+            <span className={`${s.input} ${formError ? s.invalid : ""}`}>
+              <Mail aria-hidden="true" />
+              <input
+                id="login-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                placeholder="nama@contoh.id"
+                value={email}
+                aria-invalid={Boolean(formError) || undefined}
+                required
+                onChange={(event) => setEmail(event.target.value)}
+              />
+            </span>
+          </label>
+          <label className={s.field} htmlFor="login-password">
+            <b>Kata sandi</b>
+            <span className={`${s.input} ${formError ? s.invalid : ""}`}>
+              <Lock aria-hidden="true" />
+              <input
+                id="login-password"
+                name="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                placeholder="Masukkan kata sandi"
+                value={password}
+                aria-invalid={Boolean(formError) || undefined}
+                required
+                onChange={(event) => setPassword(event.target.value)}
+              />
+              <button
+                type="button"
+                aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
+                aria-pressed={showPassword}
+                onClick={() => setShowPassword(!showPassword)}
+              >
+                {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+              </button>
+            </span>
+          </label>
           <div className={s.options}>
-            <label><input type="checkbox" /> Ingat saya</label>
             <Link to="/lupa-password">Lupa kata sandi?</Link>
           </div>
-          <button type="submit" className={s.submit}>
-            Masuk
+          <button type="submit" className={s.submit} disabled={isSubmitting || auth.status === "loading"}>
+            {auth.status === "loading" ? "Memulihkan sesi..." : isSubmitting ? "Memeriksa..." : "Masuk"}
             <i><ArrowRight aria-hidden="true" /></i>
           </button>
         </form>
@@ -341,12 +365,11 @@ function RegisterFlow() {
   const [step, setStep] = useState<RegistrationStep>(1);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [ownerName, setOwnerName] = useState("");
-  const [storeName, setStoreName] = useState("");
-  const [category, setCategory] = useState("");
+  const [fullName, setFullName] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState("");
   const [profileValidationAttempted, setProfileValidationAttempted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const strength = getPasswordStrength(password);
   const strengthText = strength === 0 ? "Belum diisi" : strength === 1 ? "Lemah" : strength === 2 ? "Cukup" : "Kuat";
 
@@ -372,29 +395,28 @@ function RegisterFlow() {
     }
 
     if (step === 2) {
-      if (password.length < 8) {
-        setFormError("Kata sandi harus terdiri dari minimal 8 karakter.");
+      if (password.length < 8 || password.length > 128) {
+        setFormError("Kata sandi harus terdiri dari 8 sampai 128 karakter.");
         return;
       }
       setStep(3);
       return;
     }
 
-    if (!ownerName.trim() || !storeName.trim() || !category) {
+    if (!fullName.trim() || fullName.trim().length > 120) {
       setProfileValidationAttempted(true);
-      setFormError("Lengkapi nama pemilik, nama toko, dan kategori toko.");
+      setFormError("Nama lengkap harus terdiri dari 1 sampai 120 karakter.");
       return;
     }
 
+    setIsSubmitting(true);
     try {
-      const registered = await register();
-      if (!registered) {
-        setFormError("Pendaftaran belum berhasil. Coba lagi.");
-        return;
-      }
-      navigate("/dashboard");
+      await register({ fullName: fullName.trim(), email: email.trim(), password });
+      navigate("/login", { replace: true, state: { registered: true, email: email.trim() } });
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Pendaftaran gagal. Coba lagi.");
+      setFormError(getApiErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
     }
   }
 
@@ -425,10 +447,10 @@ function RegisterFlow() {
           ))}
         </div>
         <h1 className={s.registerHeading}>
-          {step === 1 ? <>Buat akun <i className="serif">toko</i></> : step === 2 ? <>Amankan <i className="serif">akunmu</i></> : <>Lengkapi profil <i className="serif">toko</i></>}
+          {step === 1 ? <>Buat akun <i className="serif">Tech League</i></> : step === 2 ? <>Amankan <i className="serif">akunmu</i></> : <>Lengkapi profil <i className="serif">akun</i></>}
         </h1>
         <p className={s.registerDescription}>
-          {step === 1 ? "Masukkan email aktif kamu untuk mulai." : step === 2 ? "Buat kata sandi minimal 8 karakter." : "Satu langkah lagi sebelum dashboard siap."}
+          {step === 1 ? "Masukkan email yang akan digunakan untuk masuk." : step === 2 ? "Buat kata sandi sepanjang 8 sampai 128 karakter." : "Masukkan nama lengkap sesuai profil akun."}
         </p>
         <form onSubmit={submit} noValidate>
           {step === 1 && (
@@ -498,92 +520,37 @@ function RegisterFlow() {
                   <span className={s.passwordStrengthSegment} data-active={strength >= segment} key={segment} />
                 ))}
               </div>
-              <p className={s.passwordHint} id="register-password-hint">Gunakan kombinasi huruf dan angka.</p>
+              <p className={s.passwordHint} id="register-password-hint">Gunakan 8 sampai 128 karakter.</p>
             </div>
           )}
           {step === 3 && (
-            <>
-              <div className={s.registerField}>
-                <label htmlFor="register-owner">Nama lengkap pemilik</label>
-                <div className={`${s.input} ${profileValidationAttempted && !ownerName.trim() ? s.invalid : ""}`}>
-                  <User size={18} aria-hidden="true" />
-                  <input
-                    id="register-owner"
-                    name="name"
-                    type="text"
-                    autoComplete="name"
-                    placeholder="Nama lengkap"
-                    value={ownerName}
-                    aria-invalid={profileValidationAttempted && !ownerName.trim() || undefined}
-                    aria-describedby={profileValidationAttempted ? "register-error" : undefined}
-                    required
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      setOwnerName(value);
-                      if (value.trim() && storeName.trim() && category) {
-                        setFormError("");
-                        setProfileValidationAttempted(false);
-                      }
-                    }}
-                  />
-                </div>
+            <div className={s.registerField}>
+              <label htmlFor="register-full-name">Nama lengkap</label>
+              <div className={`${s.input} ${profileValidationAttempted && !fullName.trim() ? s.invalid : ""}`}>
+                <User size={18} aria-hidden="true" />
+                <input
+                  id="register-full-name"
+                  name="fullName"
+                  type="text"
+                  autoComplete="name"
+                  placeholder="Nama lengkap"
+                  value={fullName}
+                  maxLength={120}
+                  aria-invalid={profileValidationAttempted && (!fullName.trim() || fullName.trim().length > 120) || undefined}
+                  aria-describedby={profileValidationAttempted ? "register-error" : undefined}
+                  required
+                  onChange={(event) => {
+                    setFullName(event.target.value);
+                    setFormError("");
+                    setProfileValidationAttempted(false);
+                  }}
+                />
               </div>
-              <div className={s.registerField}>
-                <label htmlFor="register-store">Nama toko</label>
-                <div className={`${s.input} ${profileValidationAttempted && !storeName.trim() ? s.invalid : ""}`}>
-                  <Store size={18} aria-hidden="true" />
-                  <input
-                    id="register-store"
-                    name="organization"
-                    type="text"
-                    autoComplete="organization"
-                    placeholder="Nama toko"
-                    value={storeName}
-                    aria-invalid={profileValidationAttempted && !storeName.trim() || undefined}
-                    aria-describedby={profileValidationAttempted ? "register-error" : undefined}
-                    required
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      setStoreName(value);
-                      if (ownerName.trim() && value.trim() && category) {
-                        setFormError("");
-                        setProfileValidationAttempted(false);
-                      }
-                    }}
-                  />
-                </div>
-              </div>
-              <div className={s.registerField}>
-                <label htmlFor="register-category">Kategori toko</label>
-                <div className={`${s.input} ${profileValidationAttempted && !category ? s.invalid : ""}`}>
-                  <LayoutGrid size={18} aria-hidden="true" />
-                  <select
-                    id="register-category"
-                    name="category"
-                    value={category}
-                    aria-invalid={profileValidationAttempted && !category || undefined}
-                    aria-describedby={profileValidationAttempted ? "register-error" : undefined}
-                    required
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      setCategory(value);
-                      if (ownerName.trim() && storeName.trim() && value) {
-                        setFormError("");
-                        setProfileValidationAttempted(false);
-                      }
-                    }}
-                  >
-                    <option value="" disabled>Pilih kategori toko</option>
-                    {categories.map((storeCategory) => <option key={storeCategory} value={storeCategory}>{storeCategory}</option>)}
-                  </select>
-                  <ChevronDown size={16} aria-hidden="true" />
-                </div>
-              </div>
-            </>
+            </div>
           )}
           {formError && <p className={`${s.error} ${s.registerError}`} id="register-error" role="alert"><CircleAlert size={16} aria-hidden="true" />{formError}</p>}
-          <button type="submit" className={`${s.submit} ${s.registerSubmit}`}>
-            {step === 3 ? "Buat Akun Toko" : "Lanjut"}
+          <button type="submit" className={`${s.submit} ${s.registerSubmit}`} disabled={isSubmitting}>
+            {isSubmitting ? "Membuat akun..." : step === 3 ? "Buat akun" : "Lanjut"}
             <i><ArrowRight aria-hidden="true" /></i>
           </button>
         </form>
@@ -599,6 +566,27 @@ function Auth({ mode }: { mode: "login" | "register" }) {
   return mode === "login" ? <LoginFlow /> : <RegisterFlow />;
 }
 
+function AuthRoute({ mode }: { mode: "login" | "register" }) {
+  const auth = useAuth();
+  const location = useLocation();
+  const state = location.state as { from?: { pathname?: string } } | null;
+  if (auth.status === "loading") {
+    return <main className={s.authLoading} role="status">Memulihkan sesi...</main>;
+  }
+  if (auth.status === "authenticated") {
+    return <Navigate to={state?.from?.pathname ?? "/dashboard"} replace />;
+  }
+  return <Auth mode={mode} />;
+}
+
+function HomeRedirect() {
+  const auth = useAuth();
+  if (auth.status === "loading") {
+    return <main className={s.authLoading} role="status">Memulihkan sesi...</main>;
+  }
+  return <Navigate to={auth.status === "authenticated" ? "/dashboard" : "/login"} replace />;
+}
+
 const navigation = [
   ["Dashboard", "/dashboard", Store],
   ["Performa Bisnis", "/performa-bisnis", ChartNoAxesColumn],
@@ -610,10 +598,13 @@ const navigation = [
 function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const auth = useAuth();
   const [drawer, setDrawer] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [readyPath, setReadyPath] = useState<string | null>(null);
+  const [logoutError, setLogoutError] = useState("");
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const pagePending = readyPath !== location.pathname;
   const menuButton = useRef<HTMLButtonElement>(null);
   const sidebar = useRef<HTMLElement>(null);
@@ -651,8 +642,16 @@ function AppShell({ children }: { children: ReactNode }) {
   }, [drawer, mobile]);
 
   async function logOut() {
-    await signOut();
-    navigate("/login");
+    setLogoutError("");
+    setIsLoggingOut(true);
+    try {
+      await signOut();
+      navigate("/login", { replace: true });
+    } catch (error) {
+      setLogoutError(getApiErrorMessage(error));
+    } finally {
+      setIsLoggingOut(false);
+    }
   }
 
   return (
@@ -695,10 +694,24 @@ function AppShell({ children }: { children: ReactNode }) {
           ))}
         </nav>
         <div className={s.user}>
-          <b aria-hidden="true">M</b>
-          <span><strong>Mey</strong><small>Admin</small></span>
-          <button type="button" className={s.switchAccount} onClick={logOut}>Ganti Akun</button>
+          <b aria-hidden="true">{auth.user?.fullName.charAt(0).toUpperCase() ?? "?"}</b>
+          <span className={s.userIdentity}>
+            <strong>{auth.user?.fullName}</strong>
+            <small>{auth.user?.email}</small>
+            <small>{auth.user?.platformRole === "admin" ? "Admin" : "Pengguna"}</small>
+          </span>
+          <button
+            type="button"
+            className={s.switchAccount}
+            aria-label="Keluar dari akun"
+            onClick={logOut}
+            disabled={isLoggingOut}
+          >
+            <LogOut size={15} aria-hidden="true" />
+            <span className={s.logoutLabel}>{isLoggingOut ? "Keluar..." : "Keluar"}</span>
+          </button>
         </div>
+        {logoutError && <p className={s.logoutError} role="alert">{logoutError}</p>}
       </aside>
       <main className={s.main}>
         <div className={s.mobileHead}>
@@ -783,26 +796,41 @@ function NotFound() {
   return <main className={s.coming}><h1>Halaman tidak ditemukan</h1><Link to="/dashboard">Ke Dashboard</Link></main>;
 }
 
+function RequireAuth({ children }: { children: ReactNode }) {
+  const auth = useAuth();
+  const location = useLocation();
+
+  if (auth.status === "loading") {
+    return <main className={s.authLoading} role="status">Memulihkan sesi...</main>;
+  }
+  if (auth.status !== "authenticated") {
+    return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+  return children;
+}
+
 export default function App() {
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-      <Routes>
-        <Route path="/" element={<Navigate to="/login" replace />} />
-        <Route path="/login" element={<Auth mode="login" />} />
-        <Route path="/register" element={<Auth mode="register" />} />
-        <Route path="/lupa-password" element={<Forgot />} />
-        <Route path="/dashboard" element={<AppShell><PageBoundary><PageSuspense><DashboardPage themeControl={<Theme />} /></PageSuspense></PageBoundary></AppShell>} />
-        <Route path="/performa-bisnis" element={<AppShell><PageBoundary><PageSuspense><BusinessPerformancePage /></PageSuspense></PageBoundary></AppShell>} />
-        <Route path="/ai-agent-support" element={<AppShell><PageBoundary><PageSuspense><DecisionSimulatorPage /></PageSuspense></PageBoundary></AppShell>} />
-        <Route path="/inspeksi-qc" element={<ComingSoon />} />
-        <Route path="/demand-inventory" element={<AppShell><PageBoundary><PageSuspense><InventoryPage /></PageSuspense></PageBoundary></AppShell>} />
-        <Route path="/pesanan" element={<ComingSoon />} />
-        <Route path="/inventori" element={<Navigate to="/demand-inventory" replace />} />
-        <Route path="/asisten-ai" element={<Navigate to="/ai-agent-support" replace />} />
-        <Route path="/produk" element={<ComingSoon />} />
-        <Route path="/sop-qc" element={<ComingSoon />} />
-        <Route path="*" element={<NotFound />} />
-      </Routes>
+      <AuthProvider>
+        <Routes>
+          <Route path="/" element={<HomeRedirect />} />
+          <Route path="/login" element={<AuthRoute mode="login" />} />
+          <Route path="/register" element={<AuthRoute mode="register" />} />
+          <Route path="/lupa-password" element={<Forgot />} />
+          <Route path="/dashboard" element={<RequireAuth><AppShell><PageBoundary><PageSuspense><DashboardPage themeControl={<Theme />} /></PageSuspense></PageBoundary></AppShell></RequireAuth>} />
+          <Route path="/performa-bisnis" element={<RequireAuth><AppShell><PageBoundary><PageSuspense><BusinessPerformancePage /></PageSuspense></PageBoundary></AppShell></RequireAuth>} />
+          <Route path="/ai-agent-support" element={<RequireAuth><AppShell><PageBoundary><PageSuspense><DecisionSimulatorPage /></PageSuspense></PageBoundary></AppShell></RequireAuth>} />
+          <Route path="/inspeksi-qc" element={<RequireAuth><ComingSoon /></RequireAuth>} />
+          <Route path="/demand-inventory" element={<RequireAuth><AppShell><PageBoundary><PageSuspense><InventoryPage /></PageSuspense></PageBoundary></AppShell></RequireAuth>} />
+          <Route path="/pesanan" element={<RequireAuth><ComingSoon /></RequireAuth>} />
+          <Route path="/inventori" element={<Navigate to="/demand-inventory" replace />} />
+          <Route path="/asisten-ai" element={<Navigate to="/ai-agent-support" replace />} />
+          <Route path="/produk" element={<RequireAuth><ComingSoon /></RequireAuth>} />
+          <Route path="/sop-qc" element={<RequireAuth><ComingSoon /></RequireAuth>} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </AuthProvider>
     </BrowserRouter>
   );
 }
