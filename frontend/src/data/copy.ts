@@ -14,5 +14,4 @@ export const authCopy = {
   loginAccent: "kembali",
   register: "Buat akun",
   registerAccent: "toko",
-  error: "Email atau kata sandi belum cocok. Periksa kembali lalu coba lagi.",
 };
