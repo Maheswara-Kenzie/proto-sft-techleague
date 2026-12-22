@@ -4,6 +4,7 @@ pub mod auth;
 pub mod cookie;
 pub mod cors;
 pub mod extract;
+pub mod stores;
 pub mod users;
 
 use axum::Router;
@@ -25,5 +26,9 @@ pub fn api_v1_routes() -> Router<AppState> {
             get(users::detail)
                 .patch(users::update)
                 .delete(users::delete),
+        )
+        .route(
+            "/stores/{storeId}",
+            get(stores::detail).patch(stores::update),
         )
 }

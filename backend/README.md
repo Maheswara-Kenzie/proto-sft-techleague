@@ -5,8 +5,14 @@ Seluruh endpoint dan kontrak API v1 ada di `docs/api.md`.
 
 ## Konfigurasi environment
 
-Salin `.env.example` di root repo menjadi `.env`, lalu isi nilainya. File `.env` sudah di-gitignore;
-jangan commit kredensial atau secret.
+Salin `.env.example` menjadi `.env` (di root repo atau di `backend/`), lalu isi nilainya. File `.env`
+sudah di-gitignore; jangan commit kredensial atau secret.
+
+Backend memuat `.env` otomatis saat startup (`src/env.rs`): file dicari dari working directory lalu
+naik ke parent, sehingga `cargo run --bin tech-league-backend` dari `backend/` memuat
+`backend/.env` dan dari root repo memuat `.env` root. Variabel environment proses selalu menang
+atas isi `.env` (cocok untuk production/CI). Jangan menulis variabel yang sama dua kali di satu file
+`.env`: loader memakai kemunculan pertama, jadi baris kosong di atas nilai sebenarnya akan menang.
 
 | Variable | Wajib | Default | Keterangan |
 | --- | --- | --- | --- |
@@ -70,15 +76,17 @@ session disimpan sebagai hash SHA-256 di PostgreSQL (`0005_refresh_sessions.sql`
 ## Menjalankan backend
 
 ```sh
-cp .env.example .env   # isi nilai; jangan commit .env
+cp .env.example .env   # isi nilai; jangan commit .env (boleh diletakkan di root repo atau backend/)
 cd backend
 cargo run --bin migrate
-cargo run
+cargo run --bin tech-league-backend
 ```
 
-`cargo run` memeriksa koneksi dan kesiapan skema lewat `DATABASE_URL` + `DATABASE_SSL_ROOT_CERT`,
-lalu menjalankan server Axum (`GET /health` mengembalikan `{"status":"ok"}` tanpa mengubah kontrak).
-Untuk database kosong, terapkan migrasi lebih dahulu (lihat `backend/migrations/README.md`).
+`cargo run` polos ambigu karena ada dua binary (`migrate` dan `tech-league-backend`); sebutkan
+`--bin`. `tech-league-backend` memeriksa koneksi dan kesiapan skema lewat `DATABASE_URL` +
+`DATABASE_SSL_ROOT_CERT`, lalu menjalankan server Axum (`GET /health` mengembalikan
+`{"status":"ok"}` tanpa mengubah kontrak). Untuk database kosong, terapkan migrasi lebih dahulu
+(lihat `backend/migrations/README.md`).
 
 ## Menjalankan test
 
@@ -112,6 +120,19 @@ cargo test --offline --test axum_postgres_auth
 Test `tests/axum_postgres_auth.rs` mencakup alur register/login/refresh/logout, akun nonaktif,
 CRUD admin, JWT kedaluwarsa, dan rotasi refresh konkuren. Bila `TEST_DATABASE_URL` atau
 `TEST_DATABASE_SSL_ROOT_CERT` tidak di-set, test database dilewati.
+
+Integration test keamanan & isolasi toko (`tests/axum_store_security.rs`, AXUM-07) memakai
+database test bermigrasi yang sama dengan TLS + CA root. Test mencakup AuthN/platform AuthZ,
+rate limit `register`/`login`/`refresh` (termasuk tanpa efek samping DB), serta otorisasi toko
+berbasis `store_members` (owner/staff, non-anggota, lintas toko, admin platform tanpa membership,
+manipulasi `storeId`) lewat endpoint `/api/v1/stores/{storeId}`:
+
+```sh
+cd backend
+TEST_DATABASE_URL='postgres://user:pass@db-test.internal:5432/techleague_test' \
+TEST_DATABASE_SSL_ROOT_CERT='/path/ke/ca-test.crt' \
+cargo test --offline --test axum_store_security
+```
 Test integrasi lama (`db_connection`, `api_flow`, `migration_axum04`) tetap memakai
 `TEST_DATABASE_URL` saja (tanpa CA tambahan).
 

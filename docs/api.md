@@ -88,6 +88,8 @@ Response list:
 | GET | `/qc-inspections/{id}` | ✔ | Detail inspeksi + checklist |
 | PATCH | `/qc-inspections/{id}` | ✔ | Isi checklist / selesaikan inspeksi |
 | POST | `/qc-inspections/{id}/reinspect` | ✔ | Buat inspeksi ulang dari yang gagal |
+| GET | `/stores/{storeId}` | anggota toko | Detail toko + role toko (`owner`/`staff`, AXUM-07) |
+| PATCH | `/stores/{storeId}` | owner toko | Ubah nama toko (AXUM-07) |
 
 ---
 
@@ -404,12 +406,12 @@ Request: `{ "checks"?: [{ "id": "check-uuid", "passed": true, "note"?: "..." }],
 
 ## Endpoint AuthN & User Management (AXUM-06 — PostgreSQL)
 
-Status: **aktif dan persisten di PostgreSQL**. Endpoint ini terdaftar di router Axum (`GET /health` + `/api/v1/auth/*` + `/api/v1/users/*`) dan memakai `SqlxPool` bersama yang dibuat sekali saat startup (`AppState::from_config`) dengan `PostgresUserRepository`. Pool memakai TLS wajib `VerifyFull` (AXUM-05); kegagalan koneksi/TLS membuat startup gagal, tanpa fallback in-memory pada jalur production. Skema pengguna berasal dari `0004_users_auth_and_store_members.sql`; refresh session dari `0005_refresh_sessions.sql` (aman diterapkan pada Supabase yang sudah memiliki tabel `refresh_sessions`). Implementasi store-scoped lama (`register` dengan `storeName`/`storeCategoryCode`, token opaque + sesi DB) tetap dipertahankan di server sinkron legacy untuk test. Pada binary utama (`axum::serve`), path `/api/v1/auth/*` mengikuti kontrak bagian ini.
+Status: **aktif dan persisten di PostgreSQL**. Endpoint ini terdaftar di router Axum (`GET /health` + `/api/v1/auth/*` + `/api/v1/users/*` + `/api/v1/stores/{storeId}`) dan memakai `SqlxPool` bersama yang dibuat sekali saat startup (`AppState::from_config`) dengan `PostgresUserRepository`, `PostgresStoreMembershipRepository`, dan `PostgresStoreRepository`. Pool memakai TLS wajib `VerifyFull` (AXUM-05); kegagalan koneksi/TLS membuat startup gagal, tanpa fallback in-memory pada jalur production. Skema pengguna berasal dari `0004_users_auth_and_store_members.sql`; refresh session dari `0005_refresh_sessions.sql` (aman diterapkan pada Supabase yang sudah memiliki tabel `refresh_sessions`). Implementasi store-scoped lama (`register` dengan `storeName`/`storeCategoryCode`, token opaque + sesi DB) tetap dipertahankan di server sinkron legacy untuk test. Pada binary utama (`axum::serve`), path `/api/v1/auth/*` mengikuti kontrak bagian ini.
 
 Pemisahan role:
 - **Platform-level role** (`platformRole`): hanya `user` atau `admin`. Registrasi publik selalu `user`; client tidak dapat mengirim role lewat body.
-- **Store-level role**: `owner`/`staff` adalah nilai `store_members.role` (tabel tersedia sejak AXUM-04, tetapi belum dipakai endpoint). Nilai `owner`/`staff` **bukan** platform role dan ditolak (HTTP 400) pada endpoint Axum.
-- Kolom/model legacy `users.role` dan `users.store_id` tidak dipakai sebagai sumber otorisasi platform. `users.store_id` dipertahankan nullable untuk kompatibilitas legacy; otoritas keanggotaan toko ada di `store_members`.
+- **Store-level role**: `owner`/`staff` adalah nilai `store_members.role` (tabel tersedia sejak AXUM-04, dipakai endpoint toko sejak AXUM-07). Nilai `owner`/`staff` **bukan** platform role dan ditolak (HTTP 400) pada endpoint Axum.
+- Kolom/model legacy `users.role` dan `users.store_id` tidak dipakai sebagai sumber otorisasi platform maupun keanggotaan toko. `users.store_id` dipertahankan nullable untuk kompatibilitas legacy; otoritas keanggotaan toko hanya ada di `store_members`.
 
 Konvensi tambahan:
 - Token akses berupa **JWT HS256** (`accessToken`), dikirim `Authorization: Bearer <jwt>`. Klaim wajib untuk token Axum: `sub` (ID user), `role` (platform role `user`/`admin`), `iat`, `exp`; ditambah `iss` dan `jti`; akun tanpa toko tidak memuat `store_id`. Masa berlaku default **15 menit** (900 detik) dan dapat dikonfigurasi lewat `JWT_TTL_MINUTES` (1–1440); `expiresIn` = detik sesuai TTL. Signature dan expiration selalu divalidasi; token invalid/kedaluwarsa → `401`.
@@ -473,12 +475,42 @@ Request: kombinasi `fullName`, `email`, `platformRole` (alias `name`/`role`); mi
 ### `DELETE /users/{id}` (admin)
 Menonaktifkan akun (`isActive = false`), data tidak dihapus. `204`. `400` · `401` · `403` · `404`. Akun nonaktif tidak dapat login dan tokennya ditolak.
 
-### Known issues (AXUM-06)
+### Known issues (AXUM-06/07)
 - Belum ada provisioning admin awal untuk produksi; admin di-seed lewat SQL/repository test/lokal.
-- Store membership (`store_members`, role `owner`/`staff`) sudah tersedia di skema (AXUM-04) tetapi belum diimplementasikan di endpoint maupun repository.
 - Endpoint legacy `/auth/register` dan `/auth/login` (store-scoped) tetap memakai kontrak lama di server sinkron.
 - Logout tidak mencabut access token JWT yang masih berlaku sampai expiration (stateless MVP); refresh session dicabut dan cookie dihapus.
 - Frontend masih mock/read-only dan belum memanggil API ini; penghapusan access token di sisi frontend saat logout menjadi tanggung jawab pemilik frontend.
+- Belum ada endpoint registrasi toko, undangan staf, atau manajemen anggota toko (di luar scope AXUM-07); keanggotaan saat ini diisi lewat SQL/repository/admin terpisah.
+- Access token JWT tidak memuat role toko; role toko selalu dibaca ulang dari `store_members` pada setiap request (perubahan/penghapusan membership langsung berlaku).
+
+---
+
+## Otorisasi Tingkat Toko (AXUM-07 — PostgreSQL)
+
+Fondasi otorisasi toko membaca keanggotaan dari tabel `store_members` (SQLx, query parameterized) berdasarkan `(user_id, store_id)` dan role toko (`owner`/`staff`). Pemeriksaan dilakukan di backend pada setiap request: `AuthenticatedUser` memvalidasi JWT dan akun platform terlebih dahulu, lalu authorization layer memeriksa keanggotaan/role toko. Tidak ada pembacaan `users.role`/`users.store_id` legacy untuk keputusan ini. `platformRole = "admin"` **tidak** otomatis menjadi `owner`/`staff` toko mana pun; admin tetap harus punya baris `store_members` yang sah.
+
+Aturan role toko per operasi:
+- `owner`: membaca detail toko dan mengubah data toko (`PATCH`).
+- `staff`: hanya membaca detail toko.
+- Bukan anggota `store_members` untuk toko tersebut → `403 FORBIDDEN` (baik toko ada maupun tidak; mencegah enumerasi toko).
+- `storeId` hanya diambil dari path URL. Body request memakai `deny_unknown_fields` sehingga field seperti `storeId`/`role` ditolak `400 VALIDATION_ERROR`; query string seperti `?storeId=...` tidak dipakai untuk identitas/otorisasi.
+
+| Method | Path | Auth | Ringkasan |
+| --- | --- | --- | --- |
+| GET | `/stores/{storeId}` | JWT + anggota toko (`owner`/`staff`) | Detail toko + role keanggotaan pemanggil |
+| PATCH | `/stores/{storeId}` | JWT + `owner` toko | Ubah nama toko |
+
+### `GET /stores/{storeId}` (anggota toko)
+`200`: `{ "store": { "id": "uuid", "name": "...", "categoryId": 1, "createdAt": "...", "updatedAt": "..." }, "membership": { "role": "owner" | "staff" } }`.
+`400 VALIDATION_ERROR` `storeId` bukan UUID · `401 UNAUTHENTICATED` tanpa/token invalid/akun nonaktif · `403 FORBIDDEN` bukan anggota toko · `404 NOT_FOUND` toko tidak ada (hanya mungkin untuk anggota yang datanya tidak konsisten).
+
+### `PATCH /stores/{storeId}` (owner toko)
+Request: `{ "name": "..." }` (trim, 1–120 karakter). Field asing (`storeId`, `role`, dll.) ditolak `400 VALIDATION_ERROR`.
+`200`: `{ "store": Store }`. `400` validasi · `401` · `403` bukan anggota atau role `staff` · `404` toko tidak ada.
+
+### Catatan verifikasi keamanan (AXUM-07)
+- AuthN (JWT HS256, signature, expiration, klaim `role` vs `platform_role`, akun nonaktif), Platform AuthZ (`/users` hanya admin), rate limiter (`register`/`login`/`refresh` → `429` + `Retry-After` tanpa efek samping DB), dan CORS dev/production diaudit tanpa bug; cakupan test ditambah di `backend/tests/axum_store_security.rs` (PostgreSQL nyata, TLS).
+- Perubahan membership/role di `store_members` langsung memengaruhi request berikutnya tanpa perlu token baru; token JWT tetap stateless dan hanya membawa identitas + platform role.
 
 ---
 

@@ -9,6 +9,7 @@ publish = false
 argon2 = "0.6.0"
 axum = "0.8"
 base64 = "0.23.1"
+dotenvy = "0.15.7"
 getrandom = "0.4.4"
 hmac = "0.13.0"
 native-tls = { version = "0.2.18", features = ["vendored"] }

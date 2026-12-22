@@ -22,6 +22,10 @@ use crate::config::Config;
 use crate::db::sqlx_pool::SqlxPool;
 use crate::db::{DbError, PgPool, PoolConfig, PooledClient};
 use crate::logging;
+use crate::stores::{
+    InMemoryStoreMembershipRepository, InMemoryStoreRepository, PostgresStoreMembershipRepository,
+    PostgresStoreRepository, StoreMembershipRepository, StoreRepository,
+};
 use crate::users::{InMemoryUserRepository, PostgresUserRepository, UserRepository};
 
 const DEFAULT_POOL_ACQUIRE_TIMEOUT: Duration = Duration::from_millis(5_000);
@@ -37,6 +41,8 @@ pub struct AppState {
     allowed_origins: Arc<Vec<String>>,
     rate_limiter: Arc<RateLimiter>,
     users: Arc<dyn UserRepository>,
+    memberships: Arc<dyn StoreMembershipRepository>,
+    store_repository: Arc<dyn StoreRepository>,
     refresh_token_ttl_secs: i64,
     cookie_secure: bool,
     http_max_connections: usize,
@@ -68,6 +74,8 @@ impl AppState {
                 Duration::from_secs(crate::config::DEFAULT_AUTH_RATE_LIMIT_WINDOW_SECS),
             )),
             users: Arc::new(InMemoryUserRepository::new()),
+            memberships: Arc::new(InMemoryStoreMembershipRepository::new()),
+            store_repository: Arc::new(InMemoryStoreRepository::new()),
             refresh_token_ttl_secs: (crate::config::DEFAULT_REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60)
                 as i64,
             cookie_secure: false,
@@ -81,6 +89,10 @@ impl AppState {
     pub fn from_config(config: &Config, sqlx_pool: Arc<SqlxPool>) -> Result<Self, AuthError> {
         let jwt = JwtService::new(config.jwt_secret.clone(), config.jwt_ttl_secs)?;
         let users = Arc::new(PostgresUserRepository::new(Arc::clone(&sqlx_pool)));
+        let memberships = Arc::new(PostgresStoreMembershipRepository::new(Arc::clone(
+            &sqlx_pool,
+        )));
+        let store_repository = Arc::new(PostgresStoreRepository::new(Arc::clone(&sqlx_pool)));
         Ok(Self {
             pool: PgPool::new(
                 config.database_url.clone(),
@@ -98,6 +110,8 @@ impl AppState {
                 Duration::from_secs(config.auth_rate_limit_window_secs),
             )),
             users,
+            memberships,
+            store_repository,
             refresh_token_ttl_secs: i64::try_from(config.refresh_token_ttl_secs)
                 .unwrap_or(i64::MAX),
             cookie_secure: config.cookie_secure,
@@ -156,6 +170,16 @@ impl AppState {
     pub fn with_user_repository(mut self, users: Arc<dyn UserRepository>) -> Self {
         self.users = users;
         self
+    }
+
+    /// Repository keanggotaan toko (`store_members`).
+    pub fn memberships(&self) -> &dyn StoreMembershipRepository {
+        self.memberships.as_ref()
+    }
+
+    /// Repository data toko.
+    pub fn store_repository(&self) -> &dyn StoreRepository {
+        self.store_repository.as_ref()
     }
 
     /// Ambil koneksi dari pool; kegagalan dipetakan ke envelope API tanpa detail internal.

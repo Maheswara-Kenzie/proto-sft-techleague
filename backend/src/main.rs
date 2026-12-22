@@ -9,7 +9,7 @@ use std::sync::Arc;
 use tech_league_backend::api::{AppState, router};
 use tech_league_backend::config::Config;
 use tech_league_backend::db::sqlx_pool::{SqlxPool, SqlxPoolConfig};
-use tech_league_backend::{auth, db, logging};
+use tech_league_backend::{auth, db, env, logging};
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -24,8 +24,15 @@ async fn main() -> ExitCode {
 }
 
 async fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let dotenv_path = env::load_dotenv()?;
     let config = Config::from_env()?;
     logging::init(config.log_level);
+    if let Some(path) = dotenv_path {
+        logging::debug(
+            "env",
+            &format!("konfigurasi dimuat dari file {}", path.display()),
+        );
+    }
 
     let bind_addr = config.bind_addr;
     // Driver `postgres` sinkron membuat runtime Tokio internal sendiri; verifikasi
