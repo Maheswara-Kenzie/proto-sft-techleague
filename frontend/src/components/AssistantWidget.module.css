@@ -7,21 +7,22 @@
   width: 52px;
   height: 52px;
   place-items: center;
-  border: 2px solid #12233e;
+  border: 1px solid rgba(29, 78, 216, 0.2);
   border-radius: 50%;
   background: #1659e8;
   color: #fff;
-  box-shadow: 0 3px 0 #12233e;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.16);
+  transition: all 200ms ease-out;
   cursor: pointer;
 }
 
 .launcher:hover {
   background: #1048c3;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.22);
 }
 
 .launcher:active {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 #12233e;
+  transform: scale(0.97);
 }
 
 .notificationBadge {
@@ -543,10 +544,11 @@
 .newChatButton {
   min-height: 46px;
   flex: 0 0 auto;
-  border: 1px solid #12233e;
+  border: 1px solid rgba(29, 78, 216, 0.2);
   border-radius: 10px;
   background: #1659e8;
-  box-shadow: 0 3px 0 #12233e;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.16);
+  transition: all 200ms ease-out;
   color: #fff;
   cursor: pointer;
   font: inherit;
@@ -556,11 +558,11 @@
 
 .newChatButton:hover {
   background: #1048c3;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.22);
 }
 
 .newChatButton:active {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 #12233e;
+  transform: scale(0.97);
 }
 
 .compactHistory {

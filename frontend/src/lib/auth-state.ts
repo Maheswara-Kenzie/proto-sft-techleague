@@ -17,12 +17,33 @@ export type AuthState = {
   error: string | null;
 };
 
-let state: AuthState = {
-  status: "loading",
-  accessToken: null,
-  user: null,
-  error: null,
+//GANTI "TRUE" JADI "FALSE" KALO MAU TEST LOGIN ASLI
+//KALO MAU MATIIN DEV BYPASS AUTH, GANTI JADI FALSE
+export const DEV_BYPASS_AUTH = true;
+
+export const DEV_MOCK_USER: AuthUser = {
+  id: "dev-admin-mey",
+  fullName: "Mey",
+  email: "mey@verisium.local",
+  platformRole: "admin",
+  isActive: true,
+  createdAt: "2026-12-23T00:00:00.000Z",
+  updatedAt: "2026-12-23T00:00:00.000Z",
 };
+
+let state: AuthState = DEV_BYPASS_AUTH
+  ? {
+      status: "authenticated",
+      accessToken: "dev-bypass-token",
+      user: DEV_MOCK_USER,
+      error: null,
+    }
+  : {
+      status: "loading",
+      accessToken: null,
+      user: null,
+      error: null,
+    };
 
 const listeners = new Set<() => void>();
 

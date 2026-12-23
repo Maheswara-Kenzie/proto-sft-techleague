@@ -1,7 +1,6 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState, type ErrorInfo, type FormEvent, type ReactNode } from "react";
 import {
   ArrowLeft,
-  ArrowRight,
   ChartNoAxesColumn,
   CircleAlert,
   ClipboardCheck,
@@ -40,6 +39,7 @@ const DashboardPage = lazy(() => import("./pages/BusinessPages").then((pages) =>
 const BusinessPerformancePage = lazy(() => import("./pages/BusinessPages").then((pages) => ({ default: pages.BusinessPerformancePage })));
 const DecisionSimulatorPage = lazy(() => import("./pages/BusinessPages").then((pages) => ({ default: pages.DecisionSimulatorPage })));
 const InventoryPage = lazy(() => import("./pages/BusinessPages").then((pages) => ({ default: pages.InventoryPage })));
+const OrdersPage = lazy(() => import("./pages/OrdersPage"));
 
 function Theme({ className = "" }: { className?: string }) {
   const [dark, setDark] = useState(document.documentElement.dataset.theme === "dark");
@@ -90,6 +90,29 @@ function SkeletonRows({ count = 4 }: { count?: number }) {
 
 function PageSkeleton({ path }: { path: string }) {
   const page = path.split("/")[1];
+
+  if (page === "pesanan") {
+    const shimmer = "animate-order-shimmer rounded bg-slate-200/80";
+    return (
+      <div className="flex min-w-0 flex-col gap-4 pb-24" role="status" aria-label="Memuat halaman pesanan">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <span className={`${shimmer} h-3 w-28`} />
+            <span className={`${shimmer} h-8 w-32`} />
+            <span className={`${shimmer} h-3 w-96 max-w-full`} />
+          </div>
+          <div className="flex shrink-0 items-center gap-2.5"><span className={`${shimmer} h-9 w-36 rounded-xl`} /><span className={`${shimmer} h-9 w-9 rounded-full`} /></div>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 4 }, (_, i) => <div key={i} className="overflow-hidden rounded-xl border border-slate-100 bg-white"><div className="flex flex-col gap-2 p-3.5"><div className="flex items-center justify-between"><span className={`${shimmer} h-3 w-24`} /><span className={`${shimmer} h-8 w-8 rounded-lg`} /></div><span className={`${shimmer} mt-1 h-7 w-16`} /><span className={`${shimmer} h-3 w-14`} /></div><div className="border-t border-[#BFDBFE]/40 bg-[#EAF1FE]/60 px-3.5 py-2.5"><span className={`${shimmer} block h-2.5 w-24`} /></div></div>)}
+        </div>
+        <div className="rounded-xl border border-[#BFDBFE]/60 bg-[#F8FAFC] p-3.5"><div className="flex gap-2.5"><span className={`${shimmer} mt-0.5 h-4 w-4 shrink-0 rounded`} /><div className="flex min-w-0 flex-1 flex-col gap-2"><span className={`${shimmer} h-4 w-80 max-w-full`} /><span className={`${shimmer} h-3 w-full`} /><span className={`${shimmer} h-3 w-4/5`} /><div className="mt-1 flex flex-wrap gap-2"><span className={`${shimmer} h-7 w-32 rounded-lg`} /><span className={`${shimmer} h-7 w-28 rounded-lg`} /></div></div></div></div>
+        <div className="flex gap-2 overflow-hidden">{[14, 24, 28, 16, 16, 32].map((w, i) => <span key={i} className={`${shimmer} h-7 shrink-0 rounded-full`} style={{ width: `${w * 4}px` }} />)}</div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex min-w-0 flex-1 flex-wrap gap-2"><span className={`${shimmer} h-8 w-64 rounded-lg`} /><span className={`${shimmer} h-8 w-36 rounded-lg`} /><span className={`${shimmer} h-8 w-40 rounded-lg`} /><span className={`${shimmer} h-8 w-28 rounded-lg`} /></div><span className={`${shimmer} h-8 w-28 rounded-lg`} /></div>
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white"><div className="border-b border-slate-100 px-4 py-3"><span className={`${shimmer} mb-2 block h-4 w-32`} /><span className={`${shimmer} block h-3 w-40`} /></div><div className="overflow-x-auto"><table className="w-full min-w-[1050px] border-collapse"><thead className="bg-slate-50"><tr>{["w-4", "w-24", "w-24", "w-20", "w-24", "w-32", "w-16", "w-24"].map((w, i) => <th key={i} className="px-3 py-3.5 first:pl-5 last:pr-5"><span className={`${shimmer} block h-3 ${w}`} /></th>)}</tr></thead><tbody>{Array.from({ length: 5 }, (_, row) => <tr key={row} className="border-t border-slate-100">{["w-4", "w-24", "w-24", "w-20", "w-24", "w-28", "w-12", "w-14"].map((w, col) => <td key={col} className="px-3 py-3.5 first:pl-5 last:pr-5"><span className={`${shimmer} block h-3 ${w}`} />{(col === 1 || col === 4 || col === 5) && <span className={`${shimmer} mt-2 block h-2.5 w-16 opacity-60`} />}</td>)}</tr>)}</tbody></table></div></section>
+      </div>
+    );
+  }
 
   return (
     <div className={s.pageSkeleton} role="status" aria-label="Memuat halaman">
@@ -340,9 +363,12 @@ function LoginFlow() {
           <div className={s.options}>
             <Link to="/lupa-password">Lupa kata sandi?</Link>
           </div>
-          <button type="submit" className={s.submit} disabled={isSubmitting || auth.status === "loading"}>
+          <button
+            type="submit"
+            className={`${s.submit} flex items-center justify-center`}
+            disabled={isSubmitting || auth.status === "loading"}
+          >
             {auth.status === "loading" ? "Memulihkan sesi..." : isSubmitting ? "Memeriksa..." : "Masuk"}
-            <i><ArrowRight aria-hidden="true" /></i>
           </button>
         </form>
         <div className={s.switch}>Belum punya akun? <Link to="/register">Buat akun toko</Link></div>
@@ -447,7 +473,7 @@ function RegisterFlow() {
           ))}
         </div>
         <h1 className={s.registerHeading}>
-          {step === 1 ? <>Buat akun <i className="serif">Tech League</i></> : step === 2 ? <>Amankan <i className="serif">akunmu</i></> : <>Lengkapi profil <i className="serif">akun</i></>}
+          {step === 1 ? <>Buat akun <i className="serif">toko anda</i></> : step === 2 ? <>Amankan <i className="serif">akunmu</i></> : <>Lengkapi profil <i className="serif">akun</i></>}
         </h1>
         <p className={s.registerDescription}>
           {step === 1 ? "Masukkan email yang akan digunakan untuk masuk." : step === 2 ? "Buat kata sandi sepanjang 8 sampai 128 karakter." : "Masukkan nama lengkap sesuai profil akun."}
@@ -549,9 +575,12 @@ function RegisterFlow() {
             </div>
           )}
           {formError && <p className={`${s.error} ${s.registerError}`} id="register-error" role="alert"><CircleAlert size={16} aria-hidden="true" />{formError}</p>}
-          <button type="submit" className={`${s.submit} ${s.registerSubmit}`} disabled={isSubmitting}>
+          <button
+            type="submit"
+            className={`${s.submit} ${s.registerSubmit} flex items-center justify-center`}
+            disabled={isSubmitting}
+          >
             {isSubmitting ? "Membuat akun..." : step === 3 ? "Buat akun" : "Lanjut"}
-            <i><ArrowRight aria-hidden="true" /></i>
           </button>
         </form>
         {step === 1 && (
@@ -726,7 +755,7 @@ function AppShell({ children }: { children: ReactNode }) {
             <Menu aria-hidden="true" />
           </button>
           <Logo />
-          {location.pathname !== "/dashboard" && <Theme />}
+          {location.pathname !== "/dashboard" && location.pathname !== "/pesanan" && <Theme />}
         </div>
         {pagePending && <PageSkeleton path={location.pathname} />}
         <div
@@ -735,7 +764,7 @@ function AppShell({ children }: { children: ReactNode }) {
         >
           {!pagePending && children}
         </div>
-        {location.pathname !== "/dashboard" && <Theme className={s.desktopTheme} />}
+        {location.pathname !== "/dashboard" && location.pathname !== "/pesanan" && <Theme className={s.desktopTheme} />}
       </main>
     </div>
   );
@@ -823,7 +852,7 @@ export default function App() {
           <Route path="/ai-agent-support" element={<RequireAuth><AppShell><PageBoundary><PageSuspense><DecisionSimulatorPage /></PageSuspense></PageBoundary></AppShell></RequireAuth>} />
           <Route path="/inspeksi-qc" element={<RequireAuth><ComingSoon /></RequireAuth>} />
           <Route path="/demand-inventory" element={<RequireAuth><AppShell><PageBoundary><PageSuspense><InventoryPage /></PageSuspense></PageBoundary></AppShell></RequireAuth>} />
-          <Route path="/pesanan" element={<RequireAuth><ComingSoon /></RequireAuth>} />
+          <Route path="/pesanan" element={<RequireAuth><AppShell><PageBoundary><PageSuspense><OrdersPage themeControl={<Theme />} /></PageSuspense></PageBoundary></AppShell></RequireAuth>} />
           <Route path="/inventori" element={<Navigate to="/demand-inventory" replace />} />
           <Route path="/asisten-ai" element={<Navigate to="/ai-agent-support" replace />} />
           <Route path="/produk" element={<RequireAuth><ComingSoon /></RequireAuth>} />

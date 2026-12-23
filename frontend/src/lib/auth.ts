@@ -1,5 +1,7 @@
 import { apiRequest, refreshAccessToken } from "./api";
 import {
+  DEV_BYPASS_AUTH,
+  DEV_MOCK_USER,
   clearAuthError,
   clearAuthentication,
   setAuthenticated,
@@ -40,6 +42,10 @@ export async function register(input: RegisterInput): Promise<RegisterResponse> 
 }
 
 export async function signIn(email: string, password: string): Promise<AuthUser> {
+  if (DEV_BYPASS_AUTH) {
+    setAuthenticated("dev-bypass-token", DEV_MOCK_USER);
+    return DEV_MOCK_USER;
+  }
   const session = await apiRequest<LoginResponse>("/api/v1/auth/login", {
     method: "POST",
     body: { email, password },
@@ -50,6 +56,10 @@ export async function signIn(email: string, password: string): Promise<AuthUser>
 }
 
 export async function getCurrentUser(): Promise<AuthUser> {
+  if (DEV_BYPASS_AUTH) {
+    updateAuthenticatedUser(DEV_MOCK_USER);
+    return DEV_MOCK_USER;
+  }
   const response = await apiRequest<MeResponse>("/api/v1/auth/me", {
     method: "GET",
     authenticated: true,
@@ -60,11 +70,19 @@ export async function getCurrentUser(): Promise<AuthUser> {
 }
 
 export async function restoreSession(): Promise<AuthUser> {
+  if (DEV_BYPASS_AUTH) {
+    setAuthenticated("dev-bypass-token", DEV_MOCK_USER);
+    return DEV_MOCK_USER;
+  }
   const session = await refreshAccessToken();
   return session.user;
 }
 
 export async function signOut(): Promise<void> {
+  if (DEV_BYPASS_AUTH) {
+    clearAuthentication();
+    return;
+  }
   await apiRequest<void>("/api/v1/auth/logout", {
     method: "POST",
     authenticated: true,

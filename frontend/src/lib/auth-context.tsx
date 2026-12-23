@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useSyncExternalStore, type ReactN
 import { getApiErrorMessage } from "./api";
 import { getCurrentUser, restoreSession } from "./auth";
 import {
+  DEV_BYPASS_AUTH,
   getAuthState,
   setAuthError,
   subscribeToAuthState,
@@ -14,6 +15,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const state = useSyncExternalStore(subscribeToAuthState, getAuthState, getAuthState);
 
   useEffect(() => {
+    if (DEV_BYPASS_AUTH) return;
+
     let active = true;
     void restoreSession()
       .then(() => getCurrentUser())
